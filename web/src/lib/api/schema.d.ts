@@ -3339,7 +3339,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp";
+                    kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp" | "email";
                 };
                 cookie?: never;
             };
@@ -3968,7 +3968,7 @@ export interface components {
         /** @enum {string} */
         ReelStatus: "draft" | "in_review" | "approved" | "published" | "archived" | "rejected";
         /** @enum {string} */
-        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage";
+        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage" | "email";
         DeviceInfo: {
             device_id: string;
             /** @enum {string} */
@@ -4414,7 +4414,7 @@ export interface components {
         Unavailable: "not_configured" | "not_in_plan" | "budget_reached";
         ProviderAccess: {
             /** @enum {string} */
-            kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp";
+            kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp" | "email";
             company_key: boolean;
             platform_key: boolean;
             using?: components["schemas"]["KeySource"] | null;
@@ -4705,6 +4705,8 @@ export interface components {
             /** Format: date-time */
             last_sync_at?: string | null;
             last_error?: string | null;
+            /** @description False for integrations that are planned but not built (hris_jisr, hris_bayzat, sso_entra, teams, ai_veo, storage). Saving their keys answers 422. */
+            available?: boolean;
             /** @description Non-secret fields only */
             public_config?: {
                 [key: string]: unknown;

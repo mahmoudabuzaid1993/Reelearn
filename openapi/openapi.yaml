@@ -1187,7 +1187,7 @@ paths:
     put:
       tags: [platform]
       summary: Set the platform's key, model, endpoint and prices for a provider (merged; null removes a field)
-      parameters: [ { name: kind, in: path, required: true, schema: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp] } } ]
+      parameters: [ { name: kind, in: path, required: true, schema: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp, email] } } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses:
         "200": { description: Providers after the change, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/PlatformIntegration" } } } } }
@@ -1527,7 +1527,7 @@ components:
     DeliverySlot: { type: string, enum: [shift_start, break, shift_end] }
     ReelKind: { type: string, enum: [ai_avatar, motion, broll, podcast_cut, sme_recorded] }
     ReelStatus: { type: string, enum: [draft, in_review, approved, published, archived, rejected] }
-    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage] }
+    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage, email] }
     DeviceInfo:
       type: object
       required: [device_id, platform]
@@ -1906,7 +1906,7 @@ components:
       type: object
       required: [kind, company_key, platform_key]
       properties:
-        kind: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp] }
+        kind: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp, email] }
         company_key: { type: boolean }
         platform_key: { type: boolean }
         using: { oneOf: [ { $ref: "#/components/schemas/KeySource" }, { type: "null" } ] }
@@ -2156,6 +2156,7 @@ components:
         status: { type: string, enum: [disconnected, connected, error] }
         last_sync_at: { type: [string, "null"], format: date-time }
         last_error: { type: [string, "null"] }
+        available: { type: boolean, description: "False for integrations that are planned but not built (hris_jisr, hris_bayzat, sso_entra, teams, ai_veo, storage). Saving their keys answers 422." }
         public_config: { type: object, additionalProperties: true, description: "Non-secret fields only" }
     AuditEntry:
       type: object

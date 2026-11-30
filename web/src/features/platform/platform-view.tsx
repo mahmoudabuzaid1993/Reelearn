@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
+import { fieldHint } from "@/features/settings/field-hint";
 import {
   downloadUsageCsv,
   usePlatformIntegrations,
@@ -36,6 +37,7 @@ import {
   type PlanDraft,
   planFromDraft,
   PRICE_FIELDS,
+  UNPRICED,
   PROVIDER_FIELDS,
   type ProviderKind,
 } from "@/features/ai/logic/ai";
@@ -142,22 +144,25 @@ function PlatformKeyDialog({ kind, onClose }: { kind: ProviderKind | null; onClo
     setTouched(new Set());
     onClose();
   };
-  const prices = kind === "whatsapp" ? [] : PRICE_FIELDS.filter((p) => kind !== "ai_typesafe" || p !== "price_per_call");
+  const prices = UNPRICED.includes(kind) ? [] : PRICE_FIELDS.filter((p) => kind !== "ai_typesafe" || p !== "price_per_call");
   const field = (name: string, secret?: boolean, optional?: boolean) => (
     <Field key={name} label={optional ? `${ts(`fields.${name}` as never)} (${ts("fields.optional")})` : ts(`fields.${name}` as never)}>
       {({ id }) => (
-        <Input
-          id={id}
-          dir="ltr"
-          type={secret ? "password" : "text"}
-          inputMode={name.startsWith("price_") ? "decimal" : undefined}
-          autoComplete="off"
-          value={values[name] ?? ""}
-          onChange={(e) => {
-            setValues((v) => ({ ...v, [name]: e.target.value }));
-            setTouched((s) => new Set(s).add(name));
-          }}
-        />
+        <>
+          <Input
+            id={id}
+            dir="ltr"
+            type={secret ? "password" : "text"}
+            inputMode={name.startsWith("price_") ? "decimal" : undefined}
+            autoComplete="off"
+            value={values[name] ?? ""}
+            onChange={(e) => {
+              setValues((v) => ({ ...v, [name]: e.target.value }));
+              setTouched((s) => new Set(s).add(name));
+            }}
+          />
+          {fieldHint(ts, kind, name) ? <p className="mt-1 text-xs text-slate">{fieldHint(ts, kind, name)}</p> : null}
+        </>
       )}
     </Field>
   );

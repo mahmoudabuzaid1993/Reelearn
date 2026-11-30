@@ -22,7 +22,7 @@ use std::str::FromStr;
 use uuid::Uuid;
 
 /// Provider kinds the platform layer covers, in display order.
-pub const PROVIDER_KINDS: [&str; 7] = [
+pub const PROVIDER_KINDS: [&str; 8] = [
     "ai_claude",
     "ai_muse",
     "ai_typesafe",
@@ -30,15 +30,27 @@ pub const PROVIDER_KINDS: [&str; 7] = [
     "voice",
     "asr",
     "whatsapp",
+    "email",
 ];
 
 /// Non-secret config keys a company or the platform may set besides the credentials.
-pub const OPTION_KEYS: [&str; 8] = [
+pub const OPTION_KEYS: [&str; 19] = [
     "model",
     "default_voice",
     "base_url",
     "provider",
     "phone_number_id",
+    "template_otp",
+    "template_invite",
+    "template_reminder",
+    "template_review",
+    "template_language",
+    "host",
+    "port",
+    "username",
+    "from",
+    "from_name",
+    "security",
     "price_input_per_mtok",
     "price_output_per_mtok",
     "price_per_call",
@@ -86,14 +98,46 @@ pub fn env_config(kind: &str) -> Map<String, Value> {
         ],
         "ai_higgsfield" => &[
             ("api_key", "VIDEO_API_KEY"),
+            ("secret", "VIDEO_API_SECRET"),
             ("base_url", "VIDEO_API_URL"),
             ("provider", "VIDEO_PROVIDER"),
+            ("model", "VIDEO_MODEL"),
+            ("webhook_secret", "PROVIDER_WEBHOOK_SECRET"),
         ],
-        "voice" => &[("api_key", "VOICE_API_KEY"), ("base_url", "VOICE_API_URL")],
-        "asr" => &[("api_key", "ASR_API_KEY"), ("base_url", "ASR_API_URL")],
+        "voice" => &[
+            ("api_key", "VOICE_API_KEY"),
+            ("base_url", "VOICE_API_URL"),
+            ("provider", "VOICE_PROVIDER"),
+            ("model", "VOICE_MODEL"),
+            ("default_voice", "VOICE_DEFAULT_VOICE"),
+            ("webhook_secret", "PROVIDER_WEBHOOK_SECRET"),
+        ],
+        "asr" => &[
+            ("api_key", "ASR_API_KEY"),
+            ("base_url", "ASR_API_URL"),
+            ("provider", "ASR_PROVIDER"),
+            ("model", "ASR_MODEL"),
+            ("webhook_secret", "PROVIDER_WEBHOOK_SECRET"),
+        ],
         "whatsapp" => &[
             ("access_token", "WHATSAPP_ACCESS_TOKEN"),
             ("phone_number_id", "WHATSAPP_PHONE_NUMBER_ID"),
+            ("app_secret", "WHATSAPP_APP_SECRET"),
+            ("verify_token", "WHATSAPP_VERIFY_TOKEN"),
+            ("template_otp", "WHATSAPP_TEMPLATE_OTP"),
+            ("template_invite", "WHATSAPP_TEMPLATE_INVITE"),
+            ("template_reminder", "WHATSAPP_TEMPLATE_REMINDER"),
+            ("template_review", "WHATSAPP_TEMPLATE_REVIEW"),
+            ("template_language", "WHATSAPP_TEMPLATE_LANGUAGE"),
+        ],
+        "email" => &[
+            ("host", "SMTP_HOST"),
+            ("port", "SMTP_PORT"),
+            ("username", "SMTP_USERNAME"),
+            ("password", "SMTP_PASSWORD"),
+            ("from", "SMTP_FROM"),
+            ("from_name", "SMTP_FROM_NAME"),
+            ("security", "SMTP_SECURITY"),
         ],
         _ => &[],
     };
@@ -103,22 +147,45 @@ pub fn env_config(kind: &str) -> Map<String, Value> {
         .collect()
 }
 
-/// Required credentials are present and non-empty. Kinds with a vendor endpoint also need one.
+/// The vendor behind a slot: the `provider` option, or the built-in default for the kind.
+pub fn vendor(kind: &str, config: &Map<String, Value>) -> String {
+    config
+        .get("provider")
+        .and_then(|v| v.as_str())
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            match kind {
+                "ai_higgsfield" => "higgsfield",
+                "voice" => "elevenlabs",
+                "asr" => "openai",
+                _ => "",
+            }
+            .to_string()
+        })
+}
+
+/// Required credentials are present and non-empty. A `custom` vendor (your own bridge service)
+/// also needs its endpoint; Higgsfield needs the key secret that goes with the key ID.
 pub fn has_credentials(kind: &str, config: &Map<String, Value>) -> bool {
     let Ok(k) = IntegrationKind::from_str(kind) else {
         return false;
     };
-    let present = |key: &str| {
+    let text = |key: &str| {
         config
             .get(key)
             .and_then(|v| v.as_str())
-            .is_some_and(|s| !s.trim().is_empty())
+            .map(str::trim)
+            .unwrap_or("")
     };
-    let endpoint_ok = match kind {
-        "ai_higgsfield" | "voice" | "asr" => present("base_url"),
+    let present = |key: &str| !text(key).is_empty();
+    let vendor = vendor(kind, config);
+    let extra_ok = match (kind, vendor.as_str()) {
+        ("ai_higgsfield", "higgsfield") => present("secret") || text("api_key").contains(':'),
+        ("ai_higgsfield" | "voice" | "asr", "custom") => present("base_url"),
         _ => true,
     };
-    k.required_keys().iter().all(|key| present(key)) && endpoint_ok
+    k.required_keys().iter().all(|key| present(key)) && extra_ok
 }
 
 /// A key the worker may use, with who pays for it.
@@ -404,6 +471,36 @@ pub async fn record_usage(
     Ok(())
 }
 
+/// Every value saved under `key` for `kind`: the platform's (console over environment) and each
+/// company's own. A webhook is accepted when it matches any of them, so a company that connects
+/// its own WhatsApp app or vendor account is verified with its own secret.
+pub async fn configured_values(
+    state: &AppState,
+    kind: &'static str,
+    key: &str,
+) -> Result<Vec<String>, ApiError> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |cfg: &Map<String, Value>| {
+        if let Some(v) = cfg.get(key).and_then(|v| v.as_str()).map(str::trim) {
+            if !v.is_empty() && !out.iter().any(|o| o == v) {
+                out.push(v.to_string());
+            }
+        }
+    };
+    if let Some(cfg) = platform_configs(state).await?.get(kind) {
+        push(cfg);
+    }
+    if let Ok(ik) = IntegrationKind::from_str(kind) {
+        let mut tx = state.db.admin_tx().await?;
+        let blobs = integrations::configs_of_kind_admin(&mut tx, ik).await?;
+        tx.commit().await?;
+        for blob in blobs {
+            push(&decrypt(state, Some(&blob)));
+        }
+    }
+    Ok(out)
+}
+
 /// For the AI and messaging providers, only known options and credentials are stored; other
 /// integrations (HR systems, SSO, storage) keep their own free-form settings.
 pub fn allowed_key(kind: IntegrationKind, key: &str) -> bool {
@@ -433,13 +530,41 @@ mod tests {
             "ai_typesafe",
             &obj(serde_json::json!({ "api_key": " " }))
         ));
-        assert!(!has_credentials(
+        // ElevenLabs is built in; a custom bridge needs its endpoint.
+        assert!(has_credentials(
             "voice",
             &obj(serde_json::json!({ "api_key": "k" }))
         ));
+        assert!(!has_credentials(
+            "voice",
+            &obj(serde_json::json!({ "api_key": "k", "provider": "custom" }))
+        ));
         assert!(has_credentials(
             "voice",
-            &obj(serde_json::json!({ "api_key": "k", "base_url": "https://v" }))
+            &obj(
+                serde_json::json!({ "api_key": "k", "provider": "custom", "base_url": "https://v" })
+            )
+        ));
+        // Higgsfield signs with a key ID and a key secret.
+        assert!(!has_credentials(
+            "ai_higgsfield",
+            &obj(serde_json::json!({ "api_key": "id" }))
+        ));
+        assert!(has_credentials(
+            "ai_higgsfield",
+            &obj(serde_json::json!({ "api_key": "id", "secret": "s" }))
+        ));
+        assert!(has_credentials(
+            "ai_higgsfield",
+            &obj(serde_json::json!({ "api_key": "id:s" }))
+        ));
+        assert!(has_credentials(
+            "email",
+            &obj(serde_json::json!({ "host": "smtp.example.com", "from": "a@b.co" }))
+        ));
+        assert!(!has_credentials(
+            "email",
+            &obj(serde_json::json!({ "host": "smtp.example.com" }))
         ));
         assert!(!has_credentials(
             "whatsapp",

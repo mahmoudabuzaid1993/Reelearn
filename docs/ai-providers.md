@@ -12,13 +12,62 @@ platform layer above it for commercials. Code: `api/crates/domain/src/ai.rs` (ru
 | Meta Muse | `ai_muse` | Writes scripts, questions, translations and podcast moments; transcribes; makes 9:16 keyframes (ffmpeg turns them into video) |
 | Claude | `ai_claude` | Writes the same things as Muse; the company picks which one writes |
 | TypeSafe Jev | `ai_typesafe` | **Judges, never writes.** Checks each draft, checks and connects tags, matches reels to job titles |
-| Video vendor | `ai_higgsfield` | Avatar and motion video (async job API, callback webhook) |
-| Voice vendor | `voice` | Narration and dubbing |
-| Transcription vendor | `asr` | Transcripts (Muse transcribes when this is not set) |
-| WhatsApp Business | `whatsapp` | Daily minute and reminders |
+| Higgsfield | `ai_higgsfield` | Video clips, fitted to the reel length with the narration over them (Muse keyframes when this is not set) |
+| ElevenLabs | `voice` | Narration (reels are captioned only when this is not set) |
+| OpenAI-compatible transcription | `asr` | Transcripts (Muse transcribes when this is not set) |
+| WhatsApp Business | `whatsapp` | Sign-in codes, invites, the daily minute, reminders, bot replies |
+| E-mail (SMTP) | `email` | Sign-in codes by e-mail, review requests, invites for people without a number |
 
 The company admin chooses the writer (automatic: Muse when it has a key, else Claude) and switches
 the Jev features under **Settings → AI**.
+
+## Every key, where it is set and what it does
+
+Each key can be set in three places. A company's own value (Settings → Integrations) wins, then
+the platform operator's (Platform → Platform keys), then the server environment. Secrets are
+encrypted at rest and never shown again. **Test** calls the vendor with the saved key.
+
+| Integration | Vendor and API | Settings | Without it |
+|---|---|---|---|
+| Meta Muse (`ai_muse`) | Meta Model API | `api_key`, `model`, `base_url` | Claude writes, if it has a key |
+| Claude (`ai_claude`) | Anthropic Messages API | `api_key`, `model` | Muse writes, if it has a key |
+| TypeSafe Jev (`ai_typesafe`) | System One | `api_key`, `model`, `base_url` | drafts are not checked |
+| Video (`ai_higgsfield`) | Higgsfield request API: submit, poll `status_url`, download | `api_key` (key ID), `secret` (key secret), `model` (endpoint path, default `kling-video/v3.0/pro/text-to-video`) | Muse Image keyframes |
+| Voice (`voice`) | ElevenLabs text to speech | `api_key`, `default_voice` (voice ID), `model` | reels have captions, no narration |
+| Transcription (`asr`) | OpenAI audio transcriptions, or any service with the same API | `api_key`, `model`, `base_url` | Muse Voice Transcribe |
+| WhatsApp (`whatsapp`) | WhatsApp Business Cloud API | `phone_number_id`, `access_token`, `app_secret`, `verify_token`, `template_otp`, `template_invite`, `template_reminder`, `template_review`, `template_language` | phone sign-in and WhatsApp delivery are refused with the reason |
+| E-mail (`email`) | SMTP | `host`, `port`, `security`, `username`, `password`, `from`, `from_name` | e-mail sign-in is refused with the reason |
+
+In production nothing falls back to placeholder output. A step whose provider has no key fails
+with a message naming the missing key, and a sign-in code request answers 503 when its channel
+cannot deliver. Development and tests use the fakes.
+
+**WhatsApp templates.** WhatsApp delivers a message the business starts only as an approved
+template, unless the person wrote in the last 24 hours. Create these in WhatsApp Manager and put
+their names in the WhatsApp settings; a purpose with no template is sent as plain text:
+
+| Setting | Template category | Body variables, in order |
+|---|---|---|
+| `template_otp` | Authentication, with a copy-code button | the code |
+| `template_invite` | Utility | first name, company, link |
+| `template_reminder` | Utility | first name |
+| `template_review` | Utility | first name, reel title, link |
+
+**Webhooks.** `POST /v1/webhooks/whatsapp` is accepted when its signature matches the platform's
+`app_secret` or any company's own; the `verify_token` handshake works the same way. A company
+that connects its own Meta app therefore needs no server change.
+
+**Your own bridge.** Set `provider` to `custom` on video, voice or transcription, with `base_url`
+and a `webhook_secret`, to put your own service in front of a vendor Reelearn has no adapter for.
+The contract is at the top of `api/crates/worker/src/providers/real.rs`.
+
+**Not built yet.** Microsoft Entra SSO, Jisr and Bayzat HR sync, Microsoft Teams delivery, Veo
+(Google shut the Veo models down in the Gemini API during 2026) and customer-owned storage are
+listed in the console as "Coming soon". The API refuses their keys (422). There is no push
+notification provider either: app-only deliveries are recorded and shown when the app opens.
+
+**Server-only secrets.** `DATABASE_URL`, `REDIS_URL`, `S3_*`, `JWT_*` and `SECRETS_KEY` stay in
+the server environment: the API needs them before it can read anything from the database.
 
 ## Whose key is used
 

@@ -176,17 +176,19 @@
       "teams": "Microsoft Teams",
       "ai_muse": "Meta Muse (النصوص والأسئلة والتفريغ والصور)",
       "ai_claude": "Claude (النصوص والأسئلة)",
-      "ai_higgsfield": "Higgsfield (فيديو الأفاتار)",
+      "ai_higgsfield": "Higgsfield (الفيديو)",
       "ai_veo": "Veo (مشاهد متحركة)",
-      "voice": "الصوت (التعليق والدبلجة)",
+      "voice": "الصوت (التعليق)",
       "asr": "التفريغ النصي",
       "storage": "تخزين الكائنات",
-      "ai_typesafe": "TypeSafe Jev (فحص الجودة ومطابقة الأدوار)"
+      "ai_typesafe": "TypeSafe Jev (فحص الجودة ومطابقة الأدوار)",
+      "email": "البريد الإلكتروني (SMTP)"
     },
     "status": {
       "connected": "متصل",
       "disconnected": "غير متصل",
-      "error": "خطأ"
+      "error": "خطأ",
+      "planned": "قريباً"
     },
     "lastSync": "آخر مزامنة {at}",
     "test": "اختبار",
@@ -273,7 +275,56 @@
       "price_input_per_mtok": "السعر لكل مليون رمز إدخال (دولار)",
       "price_output_per_mtok": "السعر لكل مليون رمز إخراج (دولار)",
       "price_per_call": "السعر لكل طلب (دولار)",
-      "optional": "اختياري"
+      "optional": "اختياري",
+      "secret": "سر المفتاح",
+      "webhook_secret": "سر الويب هوك",
+      "app_secret": "سر التطبيق",
+      "verify_token": "رمز التحقق للويب هوك",
+      "template_otp": "القالب: رمز الدخول",
+      "template_invite": "القالب: الدعوة",
+      "template_reminder": "القالب: التذكير اليومي",
+      "template_review": "القالب: طلب المراجعة",
+      "template_language": "لغة القوالب",
+      "host": "خادم SMTP",
+      "port": "المنفذ",
+      "username": "اسم المستخدم",
+      "password": "كلمة المرور",
+      "from": "عنوان المرسل",
+      "from_name": "اسم المرسل",
+      "security": "الأمان"
+    },
+    "plannedHint": "غير متاح بعد. لا يوجد ما يُضبط.",
+    "hints": {
+      "provider": "اتركه فارغاً للمزوّد المدمج. اكتب custom لاستخدام خدمتكم الوسيطة ثم أدخل رابطها.",
+      "base_url": "اتركه فارغاً لعنوان المزوّد نفسه.",
+      "webhook_secret": "للخدمة الوسيطة فقط: يوقّع ردودها.",
+      "ai_higgsfield": {
+        "api_key": "معرّف المفتاح من لوحة Higgsfield.",
+        "secret": "سر المفتاح المرافق للمعرّف.",
+        "model": "مسار نموذج الفيديو. الافتراضي: kling-video/v3.0/pro/text-to-video."
+      },
+      "voice": {
+        "default_voice": "معرّف صوت من ElevenLabs. يُستخدم عندما لا يكون للمقدّم صوت خاص.",
+        "model": "الافتراضي: eleven_multilingual_v2."
+      },
+      "asr": {
+        "model": "الافتراضي: whisper-1.",
+        "base_url": "اتركه فارغاً لـ OpenAI. تعمل أي خدمة بالواجهة نفسها، مثل https://api.groq.com/openai/v1."
+      },
+      "whatsapp": {
+        "app_secret": "من تطبيق Meta. يتحقق من الرسائل الواردة.",
+        "verify_token": "القيمة التي أدخلتموها في إعداد الويب هوك لدى Meta.",
+        "template_otp": "اسم قالب مصادقة معتمد. بدونه تصل الرموز فقط لمن راسل خلال آخر 24 ساعة.",
+        "template_invite": "متغيرات النص بالترتيب: الاسم الأول، الشركة، الرابط.",
+        "template_reminder": "متغير النص: الاسم الأول.",
+        "template_review": "متغيرات النص بالترتيب: الاسم الأول، عنوان الريل، الرابط.",
+        "template_language": "رمز اللغة التي اعتُمدت بها القوالب، مثل ar أو en_US. فارغ: لغة كل شخص."
+      },
+      "email": {
+        "security": "starttls (الافتراضي، المنفذ 587) أو tls (المنفذ 465) أو none.",
+        "from": "تصل رموز الدخول وطلبات المراجعة من هذا العنوان.",
+        "port": "فارغ: يُحدَّد حسب نمط الأمان."
+      }
     }
   },
   "audit": {
@@ -1205,19 +1256,21 @@
       "ai_muse": "Meta Muse",
       "ai_claude": "Claude",
       "ai_typesafe": "TypeSafe Jev",
-      "ai_higgsfield": "مزوّد الفيديو",
-      "voice": "مزوّد الصوت",
-      "asr": "مزوّد التفريغ النصي",
-      "whatsapp": "واتساب للأعمال"
+      "ai_higgsfield": "Higgsfield",
+      "voice": "الصوت",
+      "asr": "التفريغ النصي",
+      "whatsapp": "واتساب للأعمال",
+      "email": "البريد الإلكتروني"
     },
     "roles": {
       "ai_muse": "يكتب ويفرّغ ويصنع اللقطات",
       "ai_claude": "يكتب",
       "ai_typesafe": "يفحص المسودات ويضع الوسوم ويطابق الأدوار",
-      "ai_higgsfield": "فيديو الشخصية الافتراضية والحركة",
-      "voice": "التعليق الصوتي والدبلجة",
+      "ai_higgsfield": "مقاطع الفيديو",
+      "voice": "التعليق الصوتي",
       "asr": "النصوص المفرّغة",
-      "whatsapp": "الدقيقة اليومية والتذكيرات"
+      "whatsapp": "رموز الدخول والدقيقة اليومية والتذكيرات",
+      "email": "رموز الدخول وطلبات المراجعة بالبريد"
     }
   },
   "quality": {

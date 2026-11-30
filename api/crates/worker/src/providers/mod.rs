@@ -10,6 +10,7 @@ pub mod fake;
 pub mod jev;
 pub mod muse;
 pub mod real;
+pub mod vendors;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -238,6 +239,19 @@ pub trait Transcriber: Send + Sync {
     ) -> Result<TranscriptResult, ProviderError>;
 }
 
+/// A message the business starts (a sign-in code, an invite, a reminder, a review request).
+/// WhatsApp only delivers these outside the 24-hour reply window as an approved template, so
+/// each purpose can be mapped to a template name in the WhatsApp settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    /// `otp`, `invite`, `reminder` or `review`.
+    pub purpose: &'static str,
+    /// The recipient's language (`ar`, `en`, `ur`), used when no template language is set.
+    pub language: String,
+    /// Values for the template's `{{1}}`, `{{2}}`… placeholders, in order.
+    pub params: Vec<String>,
+}
+
 #[async_trait]
 pub trait WhatsAppSender: Send + Sync {
     fn name(&self) -> &'static str;
@@ -249,6 +263,29 @@ pub trait WhatsAppSender: Send + Sync {
         caption: &str,
         video_url: &str,
     ) -> Result<String, ProviderError>;
+    /// Whether an approved template is set for this purpose.
+    fn has_template(&self, purpose: &str) -> bool {
+        let _ = purpose;
+        false
+    }
+    /// A business-initiated message: the template for its purpose when one is set, else `body`
+    /// as plain text (which WhatsApp delivers only inside the reply window).
+    async fn send_notice(
+        &self,
+        to_e164: &str,
+        notice: &Notice,
+        body: &str,
+    ) -> Result<String, ProviderError> {
+        let _ = notice;
+        self.send_text(to_e164, body).await
+    }
+}
+
+#[async_trait]
+pub trait EmailSender: Send + Sync {
+    fn name(&self) -> &'static str;
+    /// Returns the mail server's answer for the delivery log.
+    async fn send(&self, to: &str, subject: &str, body: &str) -> Result<String, ProviderError>;
 }
 
 // ------------------------------------------------------------------ judging (TypeSafe Jev)
@@ -363,6 +400,7 @@ pub struct Providers {
     pub voice: Arc<dyn VoiceSynth>,
     pub asr: Arc<dyn Transcriber>,
     pub whatsapp: Arc<dyn WhatsAppSender>,
+    pub email: Arc<dyn EmailSender>,
     pub judge: Arc<dyn Judge>,
     pub meter: Meter,
     /// Integration kind behind each slot when it is a real vendor (for unit-billed calls).
@@ -386,6 +424,7 @@ impl Providers {
             voice: Arc::new(fake::FakeVoice),
             asr: Arc::new(fake::FakeAsr),
             whatsapp: Arc::new(fake::FakeWhatsApp::default()),
+            email: Arc::new(fake::FakeEmail::default()),
             judge: Arc::new(fake::FakeJudge),
             meter: Meter::default(),
             slots: Slots::default(),
@@ -395,18 +434,59 @@ impl Providers {
     }
 
     /// Real adapters for one company from its resolved keys. Muse writes unless the company
-    /// chose Claude (or only Claude has a key); a dedicated video, voice or ASR vendor takes over
-    /// its slot when it has a key; TypeSafe Jev judges. A provider kept off by the company's plan
-    /// or budget answers with that reason instead of silently falling back to placeholder output.
+    /// chose Claude (or only Claude has a key); a dedicated video, voice or transcription vendor
+    /// takes over its slot when it has a key; TypeSafe Jev judges.
+    ///
+    /// Nothing here falls back to placeholder output. A slot with no key, or one kept off by the
+    /// company's plan or budget, answers every call with that reason, which the studio and the
+    /// delivery log show. Narration and the quality check are optional: without a key those
+    /// steps are skipped.
     pub fn from_resolved(
         http: reqwest::Client,
         r: &reelearn_api::services::ai::ResolvedAi,
     ) -> Providers {
-        use reelearn_api::services::ai::Credential;
+        Providers::from_resolved_over(http, r, None)
+    }
+
+    /// As [`Providers::from_resolved`], with `stand_in` filling the slots that have no key.
+    /// Tests use it to exercise one real adapter beside the fakes; production passes `None`.
+    pub fn from_resolved_over(
+        http: reqwest::Client,
+        r: &reelearn_api::services::ai::ResolvedAi,
+        stand_in: Option<Providers>,
+    ) -> Providers {
+        use reelearn_api::services::ai::{vendor, Credential, Unresolved};
+        let has_stand_in = stand_in.is_some();
         use reelearn_domain::ai::WriterChoice;
         let meter = Meter::recording();
-        let mut p = Providers::fake();
-        p.judge = Arc::new(blocked::Blocked::off("TypeSafe Jev is not set up"));
+        let missing = |what: &str, e: &Unresolved| -> String {
+            if e.blocks() {
+                e.message.clone()
+            } else {
+                format!("{what} is not set up. Add a key in Settings → Integrations, or ask the platform operator to include it in your plan.")
+            }
+        };
+        let blocked_all = Providers {
+            writer: Arc::new(blocked::Blocked::new("No AI writer is set up. Add a Meta Muse or Claude key in Settings → Integrations.")),
+            video: Arc::new(blocked::Blocked::new("No video provider is set up. Add a Higgsfield or Meta Muse key in Settings → Integrations.")),
+            voice: Arc::new(blocked::Blocked::off("No voice provider is set up")),
+            asr: Arc::new(blocked::Blocked::new("No transcription provider is set up. Add a transcription or Meta Muse key in Settings → Integrations.")),
+            whatsapp: Arc::new(blocked::Blocked::new("WhatsApp is not set up")),
+            email: Arc::new(blocked::Blocked::new("E-mail is not set up")),
+            judge: Arc::new(blocked::Blocked::off("TypeSafe Jev is not set up")),
+            meter: meter.clone(),
+            slots: Slots::default(),
+            sources: Default::default(),
+            prices: Default::default(),
+        };
+        let mut p = match stand_in {
+            Some(mut s) => {
+                s.meter = meter.clone();
+                s.judge = blocked_all.judge.clone();
+                s
+            }
+            None => blocked_all,
+        };
         let used = |c: &Credential, p: &mut Providers| {
             p.sources.insert(c.kind, c.source);
             p.prices.insert(c.kind, c.prices);
@@ -449,15 +529,26 @@ impl Providers {
 
         match (r.get("ai_higgsfield"), &muse) {
             (Ok(c), _) => {
-                p.video = Arc::new(real::HttpRenderer::new(
-                    http.clone(),
-                    c.base_url(""),
-                    c.secret("api_key"),
-                    c.config_str("provider")
-                        .unwrap_or_else(|| "higgsfield".into()),
-                ));
+                p.video = match vendor(c.kind, &c.config).as_str() {
+                    "custom" => Arc::new(real::HttpRenderer::new(
+                        http.clone(),
+                        c.base_url(""),
+                        c.secret("api_key"),
+                        "custom".into(),
+                    )),
+                    _ => Arc::new(vendors::HiggsfieldRenderer::new(
+                        http.clone(),
+                        c.base_url(vendors::HIGGSFIELD_BASE_URL),
+                        &c.secret("api_key"),
+                        &c.secret("secret"),
+                        c.config_str("model"),
+                    )),
+                };
                 p.slots.video = Some(c.kind);
                 used(&c, &mut p);
+            }
+            (Err(e), _) if e.blocks() => {
+                p.video = Arc::new(blocked::Blocked::new(e.message));
             }
             (_, Ok(c)) => {
                 p.video = Arc::new(muse::MuseStillsRenderer::new(
@@ -470,25 +561,47 @@ impl Providers {
             }
             _ => {}
         }
-        if let Ok(c) = r.get("voice") {
-            p.voice = Arc::new(real::HttpVoice::new(
-                http.clone(),
-                c.base_url(""),
-                c.secret("api_key"),
-            ));
-            p.slots.voice = Some(c.kind);
-            used(&c, &mut p);
+        match r.get("voice") {
+            Ok(c) => {
+                p.voice = match vendor(c.kind, &c.config).as_str() {
+                    "custom" => Arc::new(real::HttpVoice::new(
+                        http.clone(),
+                        c.base_url(""),
+                        c.secret("api_key"),
+                    )),
+                    _ => Arc::new(vendors::ElevenLabsVoice::new(
+                        http.clone(),
+                        c.base_url(vendors::ELEVENLABS_BASE_URL),
+                        c.secret("api_key"),
+                        c.config_str("model"),
+                        c.config_str("default_voice"),
+                    )),
+                };
+                p.slots.voice = Some(c.kind);
+                used(&c, &mut p);
+            }
+            Err(e) if e.blocks() => p.voice = Arc::new(blocked::Blocked::new(e.message)),
+            Err(_) => {}
         }
         match (r.get("asr"), &muse) {
             (Ok(c), _) => {
-                p.asr = Arc::new(real::HttpTranscriber::new(
-                    http.clone(),
-                    c.base_url(""),
-                    c.secret("api_key"),
-                ));
+                p.asr = match vendor(c.kind, &c.config).as_str() {
+                    "custom" => Arc::new(real::HttpTranscriber::new(
+                        http.clone(),
+                        c.base_url(""),
+                        c.secret("api_key"),
+                    )),
+                    _ => Arc::new(vendors::OpenAiTranscriber::new(
+                        http.clone(),
+                        c.base_url(vendors::OPENAI_BASE_URL),
+                        c.secret("api_key"),
+                        c.config_str("model"),
+                    )),
+                };
                 p.slots.asr = Some(c.kind);
                 used(&c, &mut p);
             }
+            (Err(e), _) if e.blocks() => p.asr = Arc::new(blocked::Blocked::new(e.message)),
             (_, Ok(c)) => {
                 p.asr = Arc::new(muse::MuseTranscriber::new(
                     http.clone(),
@@ -500,12 +613,34 @@ impl Providers {
             }
             _ => {}
         }
-        if let Ok(c) = r.get("whatsapp") {
-            p.whatsapp = Arc::new(real::MetaWhatsApp::new(
-                http.clone(),
-                c.config_str("phone_number_id").unwrap_or_default(),
-                c.secret("access_token"),
-            ));
+        match r.get("whatsapp") {
+            Ok(c) => {
+                p.whatsapp = Arc::new(
+                    real::MetaWhatsApp::new(
+                        http.clone(),
+                        c.config_str("phone_number_id").unwrap_or_default(),
+                        c.secret("access_token"),
+                    )
+                    .with_base_url(c.base_url(real::WHATSAPP_BASE_URL))
+                    .with_templates(&c.config),
+                );
+            }
+            Err(e) if e.blocks() || !has_stand_in => {
+                p.whatsapp = Arc::new(blocked::Blocked::new(missing("WhatsApp", &e)));
+            }
+            Err(_) => {}
+        }
+        match r.get("email") {
+            Ok(c) => match reelearn_api::services::email::Smtp::from_config(&c.config) {
+                Ok(smtp) => p.email = Arc::new(vendors::SmtpEmail::new(smtp)),
+                Err(e) => {
+                    p.email = Arc::new(blocked::Blocked::new(format!("E-mail settings: {e}")));
+                }
+            },
+            Err(e) if e.blocks() || !has_stand_in => {
+                p.email = Arc::new(blocked::Blocked::new(missing("E-mail", &e)));
+            }
+            Err(_) => {}
         }
         match r.get("ai_typesafe") {
             Ok(c) => {
@@ -522,7 +657,6 @@ impl Providers {
             }
             Err(e) => p.judge = Arc::new(blocked::Blocked::off(e.message)),
         }
-        p.meter = meter;
         p
     }
 

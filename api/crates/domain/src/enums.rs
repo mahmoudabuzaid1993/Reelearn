@@ -218,7 +218,7 @@ wire_enum!(IntegrationKind, "integration_kind_t", {
     HrisJisr => "hris_jisr", HrisBayzat => "hris_bayzat", SsoEntra => "sso_entra",
     Whatsapp => "whatsapp", Teams => "teams", AiClaude => "ai_claude", AiMuse => "ai_muse",
     AiHiggsfield => "ai_higgsfield", AiVeo => "ai_veo", Voice => "voice", Asr => "asr",
-    Storage => "storage", AiTypesafe => "ai_typesafe",
+    Storage => "storage", AiTypesafe => "ai_typesafe", Email => "email",
 });
 
 impl IntegrationKind {
@@ -234,6 +234,8 @@ impl IntegrationKind {
             "password",
             "secret_key",
             "private_key",
+            "verify_token",
+            "webhook_secret",
         ]
     }
 
@@ -252,7 +254,22 @@ impl IntegrationKind {
             IntegrationKind::HrisJisr | IntegrationKind::HrisBayzat => &["api_key"],
             IntegrationKind::Teams => &["tenant_id", "client_id", "client_secret"],
             IntegrationKind::Storage => &["bucket", "access_key", "secret_key"],
+            IntegrationKind::Email => &["host", "from"],
         }
+    }
+
+    /// Whether the platform acts on this integration today. The others are planned: their keys
+    /// are refused so nobody saves a credential that nothing reads.
+    pub fn available(&self) -> bool {
+        !matches!(
+            self,
+            IntegrationKind::HrisJisr
+                | IntegrationKind::HrisBayzat
+                | IntegrationKind::SsoEntra
+                | IntegrationKind::Teams
+                | IntegrationKind::AiVeo
+                | IntegrationKind::Storage
+        )
     }
 }
 

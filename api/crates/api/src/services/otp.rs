@@ -1,5 +1,7 @@
 //! OTP challenges: dev code 1234 (logged, never sent); otherwise a random 6-digit code
-//! queued as a `send_delivery` job so a request handler never calls a provider.
+//! queued as a `send_delivery` job so a request handler never calls a provider. The code goes
+//! by WhatsApp to a phone number and by e-mail (SMTP) to an address; a request is refused when
+//! the company has neither its own nor the platform's key for that channel.
 
 use crate::cache::keys;
 use crate::crypto::{hash_otp, random_otp_code};
@@ -64,6 +66,17 @@ pub async fn create(
 ) -> Result<Challenge, ApiError> {
     let tenant_id = tx.tenant_id();
     let channel = if phone.is_some() { "whatsapp" } else { "email" };
+    if !state.is_development() {
+        // Say so now rather than promise a code that can never arrive.
+        let resolved = crate::services::ai::resolve(state, tenant_id).await?;
+        if let Err(e) = resolved.get(channel) {
+            tracing::warn!(%tenant_id, channel, reason = %e.message, "sign-in code cannot be sent");
+            return Err(ApiError::ServiceUnavailable(match channel {
+                "whatsapp" => "Sign-in codes cannot be sent yet: WhatsApp is not set up for this company. Ask your admin.".into(),
+                _ => "Sign-in codes cannot be sent yet: e-mail is not set up for this company. Ask your admin.".into(),
+            }));
+        }
+    }
     let code = if state.is_development() {
         DEV_CODE.to_string()
     } else {

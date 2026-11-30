@@ -45,7 +45,9 @@ Legend: **T** = covered by an integration test, **U** = covered by unit tests of
 
 ## Known limits
 
-- App push and e-mail deliveries are recorded as sent-by-log (no push/e-mail provider wired yet).
+- E-mail goes out over SMTP (sign-in codes, review requests, invites). There is no push provider: app-only deliveries are recorded and shown when the app opens.
+- Video (Higgsfield), voice (ElevenLabs), transcription (OpenAI-compatible), WhatsApp templates and SMTP are tested against local mocks of each vendor API and, for key checks, against the live vendors with invalid keys. None has run with a paid account yet.
+- Planned integrations whose keys are refused: Entra SSO, Jisr and Bayzat HR sync, Teams, Veo, customer-owned storage.
 - Meta Model API has no text-to-speech or video generation: narration stays on the voice provider, video is keyframe + ffmpeg.
 - Dubbing reuses the master video with translated captions until a dub vendor is configured.
 - Real video/voice/ASR vendors are adapters with a generic job contract; the exact field mapping per vendor lives in `crates/worker/src/providers/real.rs`.

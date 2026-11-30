@@ -94,7 +94,7 @@ async fn harness(pool: PgPool) -> Harness {
     });
     Harness {
         router: build_router(state.clone()),
-        ctx: Ctx::per_company(state),
+        ctx: Ctx::per_company_with_fakes(state),
         mock,
         base,
     }
@@ -338,4 +338,45 @@ async fn a_company_out_of_budget_still_gets_its_draft_with_a_note(pool: PgPool) 
         h.mock.seen.lock().unwrap().bearer.is_empty(),
         "no call on a spent budget"
     );
+}
+
+/// In production a company with no keys gets no placeholder content: each slot names what is
+/// missing, and narration and the quality check are simply off.
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn production_never_falls_back_to_placeholder_providers(pool: PgPool) {
+    let tenant: uuid::Uuid = {
+        let h = harness(pool.clone()).await;
+        drop(h);
+        sqlx::query_scalar("SELECT id FROM tenants WHERE slug = 'alwadi'")
+            .fetch_one(&pool)
+            .await
+            .expect("tenant")
+    };
+    let prefix = format!("test:{}:", uuid::Uuid::new_v4().simple());
+    let state = AppState::for_tests(Config::for_tests("postgres://unused"), pool, &prefix)
+        .await
+        .expect("state");
+    let p = Ctx::per_company(state)
+        .providers_for(tenant)
+        .await
+        .expect("providers");
+    assert_eq!(p.writer.name(), "blocked");
+    assert_eq!(p.video.name(), "blocked");
+    assert_eq!(p.asr.name(), "blocked");
+    assert_eq!(p.whatsapp.name(), "blocked");
+    assert_eq!(p.email.name(), "blocked");
+    assert_eq!(p.voice.name(), "off");
+    assert_eq!(p.judge.name(), "off");
+    let e = p
+        .whatsapp
+        .send_text("+966500000001", "hello")
+        .await
+        .expect_err("nothing is sent");
+    assert!(e.to_string().contains("WhatsApp is not set up"), "{e}");
+    let e = p
+        .email
+        .send("a@b.co", "s", "b")
+        .await
+        .expect_err("nothing is mailed");
+    assert!(e.to_string().contains("E-mail is not set up"), "{e}");
 }

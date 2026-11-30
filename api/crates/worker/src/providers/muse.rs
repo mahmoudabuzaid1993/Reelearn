@@ -869,6 +869,128 @@ pub mod ffmpeg {
         read_and_remove(&[], &out).await
     }
 
+    /// A generated clip looped or trimmed to `duration_ms` as 1080×1920 H.264, with the narration
+    /// track laid over it when there is one (the clip's own sound is dropped in that case).
+    pub async fn fit_clip(
+        clip: &[u8],
+        duration_ms: i32,
+        audio: Option<&[u8]>,
+    ) -> Result<Vec<u8>, ProviderError> {
+        let input = tmp("clip.mp4");
+        let out = tmp("mp4");
+        tokio::fs::write(&input, clip)
+            .await
+            .map_err(|e| ProviderError::Rejected(e.to_string()))?;
+        let seconds = f64::from(duration_ms.max(1000)) / 1000.0;
+        let mut args: Vec<String> = vec![
+            "-y".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-stream_loop".into(),
+            "-1".into(),
+            "-i".into(),
+            input.display().to_string(),
+        ];
+        let mut audio_path = None;
+        if let Some(a) = audio {
+            let ap = tmp("audio");
+            tokio::fs::write(&ap, a)
+                .await
+                .map_err(|e| ProviderError::Rejected(e.to_string()))?;
+            args.extend([
+                "-i".into(),
+                ap.display().to_string(),
+                "-map".into(),
+                "0:v:0".into(),
+                "-map".into(),
+                "1:a:0".into(),
+                "-c:a".into(),
+                "aac".into(),
+            ]);
+            audio_path = Some(ap);
+        }
+        args.extend([
+            "-t".into(),
+            format!("{seconds:.2}"),
+            "-vf".into(),
+            "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=yuv420p"
+                .into(),
+            "-r".into(),
+            "25".into(),
+            "-c:v".into(),
+            "libx264".into(),
+            "-preset".into(),
+            "veryfast".into(),
+            "-movflags".into(),
+            "+faststart".into(),
+            out.display().to_string(),
+        ]);
+        let result = run(&args).await;
+        let mut inputs = vec![&input];
+        if let Some(ap) = &audio_path {
+            inputs.push(ap);
+        }
+        if let Err(e) = result {
+            for p in inputs {
+                let _ = tokio::fs::remove_file(p).await;
+            }
+            return Err(e);
+        }
+        read_and_remove(&inputs, &out).await
+    }
+
+    /// Length of an audio or video file in milliseconds, when ffprobe can read it.
+    pub async fn duration_ms(bytes: &[u8]) -> Option<i32> {
+        let input = tmp("probe");
+        tokio::fs::write(&input, bytes).await.ok()?;
+        let out = Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&input)
+            .output()
+            .await;
+        let _ = tokio::fs::remove_file(&input).await;
+        let out = out.ok().filter(|o| o.status.success())?;
+        let seconds: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
+        (seconds > 0.0).then(|| (seconds * 1000.0).round() as i32)
+    }
+
+    /// Any audio/video container → mono 48 kbit/s MP3, small enough for upload-size limits.
+    pub async fn to_mp3(bytes: &[u8]) -> Result<Vec<u8>, ProviderError> {
+        let input = tmp("media");
+        let out = tmp("mp3");
+        tokio::fs::write(&input, bytes)
+            .await
+            .map_err(|e| ProviderError::Rejected(e.to_string()))?;
+        let args: Vec<String> = vec![
+            "-y".into(),
+            "-loglevel".into(),
+            "error".into(),
+            "-i".into(),
+            input.display().to_string(),
+            "-vn".into(),
+            "-ac".into(),
+            "1".into(),
+            "-ar".into(),
+            "16000".into(),
+            "-b:a".into(),
+            "48k".into(),
+            out.display().to_string(),
+        ];
+        let result = run(&args).await;
+        if let Err(e) = result {
+            let _ = tokio::fs::remove_file(&input).await;
+            return Err(e);
+        }
+        read_and_remove(&[&input], &out).await
+    }
+
     /// Any audio/video container → mono 16-bit PCM WAV at 24 kHz, what Muse Voice Transcribe accepts.
     pub async fn to_wav(bytes: &[u8], mime: &str) -> Result<Vec<u8>, ProviderError> {
         if !available().await {

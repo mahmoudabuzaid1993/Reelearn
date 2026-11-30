@@ -646,7 +646,7 @@ export const handlers = [
   })),
   http.post(url("/platform/integrations/:kind/test"), authed(({ params }) => {
     const ok = platformIntegrations(db.ai).find((r) => r.kind === params.kind)?.status === "connected";
-    return HttpResponse.json({ ok, message: ok ? "credentials present and accepted" : "credentials missing" });
+    return HttpResponse.json({ ok, message: ok ? "the provider accepted these credentials" : "credentials missing" });
   })),
   http.get(url("/platform/tenants"), authed(({ request }) => {
     const month = new URL(request.url).searchParams.get("month") ?? new Date().toISOString().slice(0, 7);
@@ -709,13 +709,16 @@ export const handlers = [
     const body = (await request.json()) as Record<string, unknown>;
     const publicConfig = Object.fromEntries(Object.entries(body).filter(([k]) => !/secret|token|key|password/i.test(k)));
     const kind = String(params.kind);
+    if (db.integrations.find((i) => i.kind === kind)?.available === false) {
+      return HttpResponse.json({ title: "Unprocessable", status: 422, detail: `the ${kind} integration is not available yet, so its keys are not stored` }, { status: 422 });
+    }
     if ((PROVIDERS as readonly string[]).includes(kind)) {
-      const secret = body.api_key ?? body.access_token;
+      const secret = body.api_key ?? body.access_token ?? body.host;
       if (typeof secret === "string" && secret) db.ai.companyKeys = [...new Set([...db.ai.companyKeys, kind])];
       if (secret === null) db.ai.companyKeys = db.ai.companyKeys.filter((k) => k !== kind);
     }
     const existing = db.integrations.find((i) => i.kind === params.kind);
-    const next = { kind: params.kind as never, status: "connected" as const, last_sync_at: null, last_error: null, public_config: { ...(existing?.public_config ?? {}), ...publicConfig } };
+    const next = { kind: params.kind as never, status: "connected" as const, last_sync_at: null, last_error: null, available: true, public_config: { ...(existing?.public_config ?? {}), ...publicConfig } };
     if (existing) Object.assign(existing, next);
     else db.integrations.push(next);
     record({ actor: null, action: "integration.updated", entity: "integration", entity_id: null, diff: { kind: params.kind } as never });

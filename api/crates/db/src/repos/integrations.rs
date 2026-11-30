@@ -70,3 +70,17 @@ pub async fn set_status(
         .await?;
     Ok(())
 }
+
+/// Every company's encrypted config for one kind (webhook verification, which arrives before a
+/// tenant is known). Admin connection only.
+pub async fn configs_of_kind_admin(
+    conn: &mut PgConnection,
+    kind: IntegrationKind,
+) -> Result<Vec<Vec<u8>>, DbError> {
+    Ok(sqlx::query_scalar::<_, Vec<u8>>(
+        "SELECT config_enc FROM integrations WHERE kind = $1 AND config_enc IS NOT NULL",
+    )
+    .bind(kind)
+    .fetch_all(conn)
+    .await?)
+}

@@ -13,7 +13,7 @@ export interface MockAi {
   platformCost: number;
 }
 
-export const PROVIDERS = ["ai_claude", "ai_muse", "ai_typesafe", "ai_higgsfield", "voice", "asr", "whatsapp"] as const;
+export const PROVIDERS = ["ai_claude", "ai_muse", "ai_typesafe", "ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
 
 export function freshAi(): MockAi {
   return {
@@ -33,8 +33,10 @@ const MODELS: Record<string, string> = { ai_claude: "claude-sonnet-5-5", ai_muse
 function hasKey(kind: string, cfg: Record<string, unknown> | undefined) {
   if (!cfg) return false;
   if (kind === "whatsapp") return Boolean(cfg.access_token && cfg.phone_number_id);
-  const needsUrl = kind === "ai_higgsfield" || kind === "voice" || kind === "asr";
-  return Boolean(cfg.api_key) && (!needsUrl || Boolean(cfg.base_url));
+  if (kind === "email") return Boolean(cfg.host && cfg.from);
+  if (cfg.provider === "custom") return Boolean(cfg.api_key && cfg.base_url);
+  if (kind === "ai_higgsfield") return Boolean(cfg.api_key && cfg.secret);
+  return Boolean(cfg.api_key);
 }
 
 export function overview(ai: MockAi): AiOverview {

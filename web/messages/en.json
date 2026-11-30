@@ -176,17 +176,19 @@
       "teams": "Microsoft Teams",
       "ai_muse": "Meta Muse (scripts, questions, transcripts, keyframes)",
       "ai_claude": "Claude (scripts and questions)",
-      "ai_higgsfield": "Higgsfield (avatar video)",
+      "ai_higgsfield": "Higgsfield (video)",
       "ai_veo": "Veo (motion scenes)",
-      "voice": "Voice (narration and dubbing)",
+      "voice": "Voice (narration)",
       "asr": "Transcription",
       "storage": "Object storage",
-      "ai_typesafe": "TypeSafe Jev (quality check and role matching)"
+      "ai_typesafe": "TypeSafe Jev (quality check and role matching)",
+      "email": "E-mail (SMTP)"
     },
     "status": {
       "connected": "Connected",
       "disconnected": "Not connected",
-      "error": "Error"
+      "error": "Error",
+      "planned": "Coming soon"
     },
     "lastSync": "last sync {at}",
     "test": "Test",
@@ -273,7 +275,56 @@
       "price_input_per_mtok": "Price per million input tokens (USD)",
       "price_output_per_mtok": "Price per million output tokens (USD)",
       "price_per_call": "Price per call (USD)",
-      "optional": "optional"
+      "optional": "optional",
+      "secret": "Key secret",
+      "webhook_secret": "Webhook secret",
+      "app_secret": "App secret",
+      "verify_token": "Webhook verify token",
+      "template_otp": "Template: sign-in code",
+      "template_invite": "Template: invite",
+      "template_reminder": "Template: daily reminder",
+      "template_review": "Template: review request",
+      "template_language": "Template language",
+      "host": "SMTP server",
+      "port": "Port",
+      "username": "Username",
+      "password": "Password",
+      "from": "From address",
+      "from_name": "From name",
+      "security": "Security"
+    },
+    "plannedHint": "Not available yet. Nothing to set up.",
+    "hints": {
+      "provider": "Leave empty for the built-in vendor. Enter custom to use your own bridge service, then give its endpoint URL.",
+      "base_url": "Leave empty for the vendor's own address.",
+      "webhook_secret": "Only for a custom bridge: signs its callbacks.",
+      "ai_higgsfield": {
+        "api_key": "The key ID from the Higgsfield console.",
+        "secret": "The key secret that goes with the key ID.",
+        "model": "Endpoint path of a video model. Default: kling-video/v3.0/pro/text-to-video."
+      },
+      "voice": {
+        "default_voice": "An ElevenLabs voice ID. Used when a presenter has no voice of their own.",
+        "model": "Default: eleven_multilingual_v2."
+      },
+      "asr": {
+        "model": "Default: whisper-1.",
+        "base_url": "Leave empty for OpenAI. Any service with the same API works, for example https://api.groq.com/openai/v1."
+      },
+      "whatsapp": {
+        "app_secret": "From the Meta app. Verifies incoming messages.",
+        "verify_token": "The value you entered in Meta's webhook setup.",
+        "template_otp": "Name of an approved authentication template. Without it, codes only reach people who messaged in the last 24 hours.",
+        "template_invite": "Body variables, in order: first name, company, link.",
+        "template_reminder": "Body variable: first name.",
+        "template_review": "Body variables, in order: first name, reel title, link.",
+        "template_language": "The language code the templates were approved in, for example ar or en_US. Empty: each person's own language."
+      },
+      "email": {
+        "security": "starttls (default, port 587), tls (port 465) or none.",
+        "from": "Sign-in codes and review requests come from this address.",
+        "port": "Empty: chosen from the security mode."
+      }
     }
   },
   "audit": {
@@ -1205,19 +1256,21 @@
       "ai_muse": "Meta Muse",
       "ai_claude": "Claude",
       "ai_typesafe": "TypeSafe Jev",
-      "ai_higgsfield": "Video vendor",
-      "voice": "Voice vendor",
-      "asr": "Transcription vendor",
-      "whatsapp": "WhatsApp Business"
+      "ai_higgsfield": "Higgsfield",
+      "voice": "Voice",
+      "asr": "Transcription",
+      "whatsapp": "WhatsApp Business",
+      "email": "E-mail"
     },
     "roles": {
       "ai_muse": "Writes, transcribes, makes keyframes",
       "ai_claude": "Writes",
       "ai_typesafe": "Checks drafts, tags, matches roles",
-      "ai_higgsfield": "Avatar and motion video",
-      "voice": "Narration and dubbing",
+      "ai_higgsfield": "Video clips",
+      "voice": "Narration",
       "asr": "Transcripts",
-      "whatsapp": "Daily minute and reminders"
+      "whatsapp": "Sign-in codes, daily minute and reminders",
+      "email": "Sign-in codes and review requests by e-mail"
     }
   },
   "quality": {

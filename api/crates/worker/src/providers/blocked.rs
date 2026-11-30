@@ -1,5 +1,5 @@
-//! A provider slot that is switched off: either not set up (the judge is optional) or kept off
-//! by the company's AI plan or budget. Every call answers with the reason, which the studio shows
+//! A provider slot that is switched off: either not set up, or kept off by the company's AI
+//! plan or budget. Narration and the quality check are optional and are skipped quietly. Every call answers with the reason, which the studio shows
 //! the admin, instead of producing placeholder content.
 
 use super::*;
@@ -77,6 +77,75 @@ impl Judge for Blocked {
         self.err()
     }
     async fn role_fit(&self, _: &str, _: &[RoleReel]) -> Result<Vec<f32>, ProviderError> {
+        self.err()
+    }
+}
+
+#[async_trait]
+impl VideoRenderer for Blocked {
+    fn name(&self) -> &'static str {
+        "blocked"
+    }
+    async fn render(&self, _: RenderRequest) -> Result<MediaResult, ProviderError> {
+        self.err()
+    }
+    async fn cut(&self, _: CutRequest) -> Result<MediaResult, ProviderError> {
+        self.err()
+    }
+}
+
+#[async_trait]
+impl VoiceSynth for Blocked {
+    fn name(&self) -> &'static str {
+        if self.optional {
+            "off"
+        } else {
+            "blocked"
+        }
+    }
+    async fn synthesize(
+        &self,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<MediaResult, ProviderError> {
+        self.err()
+    }
+}
+
+#[async_trait]
+impl Transcriber for Blocked {
+    fn name(&self) -> &'static str {
+        "blocked"
+    }
+    async fn transcribe(
+        &self,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<TranscriptResult, ProviderError> {
+        self.err()
+    }
+}
+
+#[async_trait]
+impl WhatsAppSender for Blocked {
+    fn name(&self) -> &'static str {
+        "blocked"
+    }
+    async fn send_text(&self, _: &str, _: &str) -> Result<String, ProviderError> {
+        self.err()
+    }
+    async fn send_video(&self, _: &str, _: &str, _: &str) -> Result<String, ProviderError> {
+        self.err()
+    }
+}
+
+#[async_trait]
+impl EmailSender for Blocked {
+    fn name(&self) -> &'static str {
+        "blocked"
+    }
+    async fn send(&self, _: &str, _: &str, _: &str) -> Result<String, ProviderError> {
         self.err()
     }
 }

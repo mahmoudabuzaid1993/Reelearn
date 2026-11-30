@@ -27,6 +27,41 @@ test.describe("AI providers", () => {
     await expect(page.getByText("On Reelearn's key")).toBeVisible();
   });
 
+  test("only integrations that work can be set up; e-mail and video keys have their real fields", async ({ page }) => {
+    await resetMockDb(page);
+    await signIn(page, DEMO.admin);
+    await page.goto("/settings");
+
+    for (const planned of ["sso_entra", "hris_jisr", "teams", "ai_veo", "storage"]) {
+      const row = page.getByTestId(`integration-${planned}`);
+      await expect(row).toContainText("Coming soon");
+      await expect(row.getByRole("button")).toHaveCount(0);
+    }
+
+    const email = page.getByTestId("integration-email");
+    await expect(email).toContainText("Not connected");
+    await email.getByRole("button", { name: "Connect" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("SMTP server").fill("smtp.alwadi.example");
+    await dialog.getByLabel("From address").fill("learn@alwadi.example");
+    await dialog.getByLabel(/^Password/).fill("p4ss");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(email).toContainText("Connected");
+    await expect(email).toContainText("smtp.alwadi.example");
+    await expect(email).not.toContainText("p4ss");
+
+    await page.getByTestId("integration-ai_higgsfield").getByRole("button", { name: "Configure" }).click();
+    await expect(dialog.getByLabel("API key")).toBeVisible();
+    await expect(dialog.getByLabel("Key secret")).toBeVisible();
+    await expect(dialog).toContainText("kling-video/v3.0/pro/text-to-video");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+
+    await page.getByTestId("integration-whatsapp").getByRole("button", { name: "Configure" }).click();
+    await expect(dialog.getByLabel(/Template: sign-in code/)).toBeVisible();
+    await expect(dialog.getByLabel(/App secret/)).toBeVisible();
+    await expect(dialog.getByLabel(/Webhook verify token/)).toBeVisible();
+  });
+
   test("platform operator sets a platform key and a company's AI plan", async ({ page }) => {
     await resetMockDb(page);
     await signIn(page, DEMO.admin);

@@ -38,6 +38,33 @@ fn verify_hmac(secret: &str, body: &[u8], header: Option<&str>) -> bool {
     mac.verify_slice(&expected).is_ok()
 }
 
+/// Accept the body when its HMAC matches any secret saved for this integration: the platform's
+/// (Platform page, else the server environment) or a company's own. With no secret saved
+/// anywhere, only a development server accepts unsigned calls.
+async fn verify_signed(
+    state: &AppState,
+    kind: &'static str,
+    key: &str,
+    body: &[u8],
+    signature: Option<&str>,
+    what: &str,
+) -> Result<(), ApiError> {
+    let secrets = crate::services::ai::configured_values(state, kind, key).await?;
+    if secrets.is_empty() {
+        if state.is_development() {
+            return Ok(());
+        }
+        return Err(ApiError::Unauthorized(format!(
+            "no {what} is configured; set it on the Platform page"
+        )));
+    }
+    if secrets.iter().any(|s| verify_hmac(s, body, signature)) {
+        Ok(())
+    } else {
+        Err(ApiError::Unauthorized("invalid webhook signature".into()))
+    }
+}
+
 #[derive(Deserialize)]
 struct HubQuery {
     #[serde(rename = "hub.mode")]
@@ -53,10 +80,13 @@ async fn whatsapp_verify(
     State(state): State<AppState>,
     Query(q): Query<HubQuery>,
 ) -> Result<Response, ApiError> {
-    let expected = state.config.whatsapp_verify_token.as_deref();
+    // The platform's token (console or environment) or any company's own WhatsApp app.
+    let expected =
+        crate::services::ai::configured_values(&state, "whatsapp", "verify_token").await?;
     if q.mode.as_deref() == Some("subscribe")
-        && expected.is_some()
-        && q.verify_token.as_deref() == expected
+        && q.verify_token
+            .as_deref()
+            .is_some_and(|t| expected.iter().any(|e| e == t))
     {
         return Ok((StatusCode::OK, q.challenge.unwrap_or_default()).into_response());
     }
@@ -150,18 +180,17 @@ async fn whatsapp_inbound(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, ApiError> {
-    if let Some(secret) = state.config.whatsapp_app_secret.as_deref() {
-        let sig = headers
+    verify_signed(
+        &state,
+        "whatsapp",
+        "app_secret",
+        &body,
+        headers
             .get("x-hub-signature-256")
-            .and_then(|v| v.to_str().ok());
-        if !verify_hmac(secret, &body, sig) {
-            return Err(ApiError::Unauthorized("invalid webhook signature".into()));
-        }
-    } else if !state.is_development() {
-        return Err(ApiError::Unauthorized(
-            "WHATSAPP_APP_SECRET is not configured".into(),
-        ));
-    }
+            .and_then(|v| v.to_str().ok()),
+        "WhatsApp app secret",
+    )
+    .await?;
     let envelope: WaEnvelope = serde_json::from_slice(&body)
         .map_err(|e| ApiError::BadRequest(format!("invalid webhook payload: {e}")))?;
     for entry in envelope.entry {
@@ -238,22 +267,26 @@ async fn provider_callback(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<StatusCode, ApiError> {
-    if !matches!(provider.as_str(), "higgsfield" | "veo" | "voice" | "asr") {
+    if !matches!(provider.as_str(), "higgsfield" | "video" | "voice" | "asr") {
         return Err(ApiError::NotFound(format!("unknown provider {provider}")));
     }
-    if let Some(secret) = state.config.provider_webhook_secret.as_deref() {
-        let sig = headers
+    let kind = match provider.as_str() {
+        "voice" => "voice",
+        "asr" => "asr",
+        _ => "ai_higgsfield",
+    };
+    verify_signed(
+        &state,
+        kind,
+        "webhook_secret",
+        &body,
+        headers
             .get("x-signature")
             .or_else(|| headers.get("x-hub-signature-256"))
-            .and_then(|v| v.to_str().ok());
-        if !verify_hmac(secret, &body, sig) {
-            return Err(ApiError::Unauthorized("invalid webhook signature".into()));
-        }
-    } else if !state.is_development() {
-        return Err(ApiError::Unauthorized(
-            "PROVIDER_WEBHOOK_SECRET is not configured".into(),
-        ));
-    }
+            .and_then(|v| v.to_str().ok()),
+        "webhook secret",
+    )
+    .await?;
     let payload: serde_json::Value = serde_json::from_slice(&body)
         .map_err(|e| ApiError::BadRequest(format!("invalid payload: {e}")))?;
     let mut tx = state.db.admin_tx().await?;

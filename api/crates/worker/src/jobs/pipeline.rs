@@ -511,6 +511,9 @@ async fn execute(
         GenStep::Script => script_step(ctx, tx, job).await,
         GenStep::Question => question_step(ctx, tx, job).await,
         GenStep::Render => media_step(ctx, tx, job, "render", None).await,
+        GenStep::Voice if ctx.providers.voice.name() == "off" => Ok(StepResult::Done(
+            "no voice provider is set up; reels are captioned without narration".into(),
+        )),
         GenStep::Voice => media_step(ctx, tx, job, "voice", None).await,
         GenStep::Caption => caption_step(tx, job).await,
         GenStep::Translate => translate_step(ctx, tx, job).await,

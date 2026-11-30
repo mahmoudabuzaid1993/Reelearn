@@ -2,8 +2,9 @@
 //!
 //! - `ClaudeWriter`: the Anthropic Messages API for extraction, scripts, questions,
 //!   translation and moment finding. Documents and images are passed as content blocks.
-//! - `HttpRenderer`, `HttpVoice`, `HttpTranscriber`: thin adapters over an async
-//!   job-style vendor API (Higgsfield / Veo / a voice vendor / an ASR vendor) that
+//! - `HttpRenderer`, `HttpVoice`, `HttpTranscriber`: the `custom` vendor option, for a
+//!   company's own bridge service in front of a vendor Reelearn has no adapter for (the built-in
+//!   adapters are in `vendors.rs`). The bridge must
 //!   accept `POST {base}/jobs` with a JSON body and answer `{ "id": "<ref>" }`, then
 //!   call back `POST /v1/webhooks/providers/{provider}` with
 //!   `{ "ref": "<ref>", "status": "done" | "failed", "url": "...", "duration_ms": N, "error": "..." }`.
@@ -442,25 +443,59 @@ pub fn segments_from_callback(v: &serde_json::Value) -> Vec<TranscriptSegment> {
 
 // ------------------------------------------------------------------ WhatsApp Cloud API
 
+pub const WHATSAPP_BASE_URL: &str = "https://graph.facebook.com/v21.0";
+
 pub struct MetaWhatsApp {
     http: reqwest::Client,
+    base_url: String,
     phone_number_id: String,
     token: String,
+    /// Approved template name per purpose (`otp`, `invite`, `reminder`, `review`).
+    templates: std::collections::HashMap<&'static str, String>,
+    /// Language the templates were approved in; the recipient's language when unset.
+    template_language: Option<String>,
 }
+
+const NOTICE_PURPOSES: [&str; 4] = ["otp", "invite", "reminder", "review"];
 
 impl MetaWhatsApp {
     pub fn new(http: reqwest::Client, phone_number_id: String, token: String) -> MetaWhatsApp {
         MetaWhatsApp {
             http,
+            base_url: WHATSAPP_BASE_URL.to_string(),
             phone_number_id,
             token,
+            templates: Default::default(),
+            template_language: None,
         }
     }
+
+    pub fn with_base_url(mut self, base_url: String) -> MetaWhatsApp {
+        self.base_url = base_url.trim_end_matches('/').to_string();
+        self
+    }
+
+    /// Reads `template_otp`, `template_invite`, `template_reminder`, `template_review` and
+    /// `template_language` from the WhatsApp settings.
+    pub fn with_templates(mut self, config: &serde_json::Map<String, serde_json::Value>) -> Self {
+        let text = |key: &str| {
+            config
+                .get(key)
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
+        for purpose in NOTICE_PURPOSES {
+            if let Some(name) = text(&format!("template_{purpose}")) {
+                self.templates.insert(purpose, name);
+            }
+        }
+        self.template_language = text("template_language");
+        self
+    }
+
     async fn send(&self, body: serde_json::Value) -> Result<String, ProviderError> {
-        let url = format!(
-            "https://graph.facebook.com/v21.0/{}/messages",
-            self.phone_number_id
-        );
+        let url = format!("{}/{}/messages", self.base_url, self.phone_number_id);
         let v = post_json(
             &self.http,
             &url,
@@ -473,6 +508,39 @@ impl MetaWhatsApp {
             .map(|s| s.to_string())
             .ok_or_else(|| ProviderError::Rejected("no message id in WhatsApp response".into()))
     }
+}
+
+/// The Cloud API body for a template message. A sign-in code also fills the template's
+/// copy-code button, as WhatsApp's authentication templates require.
+pub fn template_message(
+    to_e164: &str,
+    name: &str,
+    language: &str,
+    notice: &Notice,
+) -> serde_json::Value {
+    let params: Vec<serde_json::Value> = notice
+        .params
+        .iter()
+        .map(|p| serde_json::json!({ "type": "text", "text": p }))
+        .collect();
+    let mut components = Vec::new();
+    if !params.is_empty() {
+        components.push(serde_json::json!({ "type": "body", "parameters": params }));
+    }
+    if notice.purpose == "otp" {
+        if let Some(code) = notice.params.first() {
+            components.push(serde_json::json!({
+                "type": "button", "sub_type": "url", "index": "0",
+                "parameters": [{ "type": "text", "text": code }]
+            }));
+        }
+    }
+    serde_json::json!({
+        "messaging_product": "whatsapp",
+        "to": to_e164.trim_start_matches('+'),
+        "type": "template",
+        "template": { "name": name, "language": { "code": language }, "components": components }
+    })
 }
 
 #[async_trait]
@@ -491,6 +559,27 @@ impl WhatsAppSender for MetaWhatsApp {
     ) -> Result<String, ProviderError> {
         self.send(serde_json::json!({ "messaging_product": "whatsapp", "to": to_e164.trim_start_matches('+'), "type": "video", "video": { "link": video_url, "caption": caption } })).await
     }
+    fn has_template(&self, purpose: &str) -> bool {
+        self.templates.contains_key(purpose)
+    }
+    async fn send_notice(
+        &self,
+        to_e164: &str,
+        notice: &Notice,
+        body: &str,
+    ) -> Result<String, ProviderError> {
+        match self.templates.get(notice.purpose) {
+            Some(name) => {
+                let language = self
+                    .template_language
+                    .clone()
+                    .unwrap_or_else(|| notice.language.clone());
+                self.send(template_message(to_e164, name, &language, notice))
+                    .await
+            }
+            None => self.send_text(to_e164, body).await,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -501,6 +590,29 @@ mod tests {
     fn json_block_is_found_inside_a_fence() {
         let v = parse_json_block("Sure:\n```json\n{\"a\": 1}\n```").expect("json");
         assert_eq!(v["a"], 1);
+    }
+
+    #[test]
+    fn otp_template_fills_the_body_and_the_copy_code_button() {
+        let notice = Notice {
+            purpose: "otp",
+            language: "ar".into(),
+            params: vec!["482913".into()],
+        };
+        let m = template_message("+966500000001", "signin_code", "ar", &notice);
+        assert_eq!(m["to"], "966500000001");
+        assert_eq!(m["template"]["name"], "signin_code");
+        assert_eq!(m["template"]["language"]["code"], "ar");
+        let c = m["template"]["components"].as_array().expect("components");
+        assert_eq!(c[0]["parameters"][0]["text"], "482913");
+        assert_eq!(c[1]["sub_type"], "url");
+        let invite = Notice {
+            purpose: "invite",
+            language: "en".into(),
+            params: vec!["Sara".into(), "Al Wadi".into()],
+        };
+        let m = template_message("+966500000001", "welcome", "en", &invite);
+        assert_eq!(m["template"]["components"].as_array().expect("c").len(), 1);
     }
 
     #[test]

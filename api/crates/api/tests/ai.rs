@@ -330,3 +330,231 @@ async fn reviewers_see_the_quality_check(pool: PgPool) {
         "{v}"
     );
 }
+
+fn sign(secret: &str, body: &str) -> String {
+    use hmac::{Hmac, Mac};
+    let mut mac = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("mac");
+    mac.update(body.as_bytes());
+    format!("sha256={}", hex::encode(mac.finalize().into_bytes()))
+}
+
+/// Keys that nothing reads are refused; e-mail is a real integration; webhook secrets come from
+/// the Platform page or from a company's own WhatsApp app, not only the server environment.
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn every_saved_key_is_one_the_platform_uses(pool: PgPool) {
+    let app = app(pool).await;
+    let admin = login(&app, ADMIN).await;
+
+    let (_, list) = get(&app, "/admin/integrations", &admin).await;
+    let of = |kind: &str| {
+        list.as_array()
+            .expect("list")
+            .iter()
+            .find(|i| i["kind"] == kind)
+            .cloned()
+            .unwrap_or_else(|| panic!("{kind} is listed"))
+    };
+    for planned in [
+        "sso_entra",
+        "hris_jisr",
+        "hris_bayzat",
+        "teams",
+        "ai_veo",
+        "storage",
+    ] {
+        assert_eq!(of(planned)["available"], false, "{planned}");
+        let (s, _) = put(
+            &app,
+            &format!("/admin/integrations/{planned}"),
+            &admin,
+            json!({ "api_key": "k" }),
+        )
+        .await;
+        assert_eq!(
+            s,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{planned} keys are not stored"
+        );
+    }
+    for built in [
+        "whatsapp",
+        "email",
+        "ai_higgsfield",
+        "voice",
+        "asr",
+        "ai_claude",
+    ] {
+        assert_eq!(of(built)["available"], true, "{built}");
+    }
+
+    // E-mail: incomplete, then complete; the password is never echoed.
+    let (s, v) = put(
+        &app,
+        "/admin/integrations/email",
+        &admin,
+        json!({ "host": "smtp.alwadi.example", "password": "p4ss" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(
+        v["status"], "disconnected",
+        "a from address is still missing"
+    );
+    let (_, v) = put(
+        &app,
+        "/admin/integrations/email",
+        &admin,
+        json!({ "from": "learn@alwadi.example", "username": "learn", "security": "starttls" }),
+    )
+    .await;
+    assert_eq!(v["status"], "connected");
+    assert_eq!(v["public_config"]["password"], "••••");
+    assert_eq!(v["public_config"]["host"], "smtp.alwadi.example");
+    let (_, ai) = get(&app, "/admin/ai", &admin).await;
+    assert_eq!(provider(&ai, "email")["using"], "company");
+
+    // Higgsfield needs the key secret that goes with the key ID.
+    let (_, v) = put(
+        &app,
+        "/admin/integrations/ai_higgsfield",
+        &admin,
+        json!({ "api_key": "key-id" }),
+    )
+    .await;
+    assert_eq!(v["status"], "disconnected");
+    let (_, v) = put(
+        &app,
+        "/admin/integrations/ai_higgsfield",
+        &admin,
+        json!({ "secret": "key-secret", "model": "kling-video/v3.0/pro/text-to-video" }),
+    )
+    .await;
+    assert_eq!(v["status"], "connected");
+    assert_eq!(v["public_config"]["secret"], "••••");
+
+    // WhatsApp webhook: the platform's verify token and app secret, set in the console.
+    let (s, v) = put(
+        &app,
+        "/platform/integrations/whatsapp",
+        &admin,
+        json!({ "verify_token": "plat-token", "app_secret": "plat-secret", "template_otp": "signin_code" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let wa = v
+        .as_array()
+        .expect("list")
+        .iter()
+        .find(|i| i["kind"] == "whatsapp")
+        .expect("whatsapp");
+    assert_eq!(wa["public_config"]["app_secret"], "••••");
+    assert_eq!(wa["public_config"]["verify_token"], "••••");
+    assert_eq!(wa["public_config"]["template_otp"], "signin_code");
+
+    let (s, v, _) = call(
+        &app,
+        Method::GET,
+        "/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=plat-token&hub.challenge=4242",
+        None,
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v.to_string().trim_matches('"'), "4242");
+    let (s, _, _) = call(
+        &app,
+        Method::GET,
+        "/webhooks/whatsapp?hub.mode=subscribe&hub.verify_token=guess&hub.challenge=1",
+        None,
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+
+    let event = json!({ "entry": [] });
+    let raw = event.to_string();
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/whatsapp",
+        None,
+        Some(event.clone()),
+        &[],
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED, "unsigned once a secret exists");
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/whatsapp",
+        None,
+        Some(event.clone()),
+        &[("x-hub-signature-256", &sign("plat-secret", &raw))],
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    // A company that connects its own WhatsApp app is verified with its own secret.
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/whatsapp",
+        None,
+        Some(event.clone()),
+        &[("x-hub-signature-256", &sign("company-secret", &raw))],
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, v) = put(
+        &app,
+        "/admin/integrations/whatsapp",
+        &admin,
+        json!({ "phone_number_id": "1055", "access_token": "t", "app_secret": "company-secret" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/whatsapp",
+        None,
+        Some(event),
+        &[("x-hub-signature-256", &sign("company-secret", &raw))],
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+
+    // Vendor callbacks (custom bridge) use the secret saved with that provider.
+    let callback = json!({ "ref": "nothing", "status": "done" });
+    let raw = callback.to_string();
+    let (s, _) = put(
+        &app,
+        "/platform/integrations/voice",
+        &admin,
+        json!({ "webhook_secret": "voice-hook" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/providers/voice",
+        None,
+        Some(callback.clone()),
+        &[("x-signature", &sign("wrong", &raw))],
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _, _) = call(
+        &app,
+        Method::POST,
+        "/webhooks/providers/voice",
+        None,
+        Some(callback),
+        &[("x-signature", &sign("voice-hook", &raw))],
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+}

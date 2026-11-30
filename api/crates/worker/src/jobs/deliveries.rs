@@ -7,11 +7,13 @@
 //! - `{ kind: "review_request", user_id, reel_id }`                    SME sign-off request
 //! - `{ kind: "otp", channel, to, code }`                              one-time code
 //!
-//! WhatsApp goes through the `WhatsAppSender` provider. App push and email are
-//! recorded as sent-by-log until a push/email provider is configured (see README).
+//! WhatsApp goes through the `WhatsAppSender` provider; messages the business starts (codes,
+//! invites, reminders, review requests) go out as the approved template for their purpose when
+//! one is set. E-mail goes through the `EmailSender` provider (SMTP). App-only deliveries are
+//! recorded: the app shows them when it opens, and there is no push provider yet.
 
 use crate::jobs::{JobError, JobOutcome};
-use crate::providers::ProviderError;
+use crate::providers::{Notice, ProviderError};
 use crate::Ctx;
 use chrono::Utc;
 use reelearn_api::cache::keys;
@@ -53,12 +55,32 @@ async fn send_otp(ctx: &Ctx, payload: &serde_json::Value) -> Result<JobOutcome, 
     let to = s(payload, "to").ok_or_else(|| JobError::Permanent("otp without recipient".into()))?;
     let code = s(payload, "code").ok_or_else(|| JobError::Permanent("otp without code".into()))?;
     let channel = s(payload, "channel").unwrap_or_else(|| "whatsapp".into());
+    let minutes = (ctx.state.config.otp_ttl_seconds / 60).max(1);
     if channel == "whatsapp" {
-        let id = ctx.providers.whatsapp.send_text(&to, &format!("Your Reelearn code is {code}. It expires in 5 minutes. · رمز دخولك إلى ريليرن هو {code}")).await.map_err(provider_err)?;
+        let notice = Notice {
+            purpose: "otp",
+            language: s(payload, "language").unwrap_or_else(|| "ar".into()),
+            params: vec![code.clone()],
+        };
+        let body = format!("Your Reelearn code is {code}. It expires in {minutes} minutes. · رمز دخولك إلى ريليرن هو {code}");
+        let id = ctx
+            .providers
+            .whatsapp
+            .send_notice(&to, &notice, &body)
+            .await
+            .map_err(provider_err)?;
         return Ok(JobOutcome::done(format!("otp via whatsapp → {id}")));
     }
-    tracing::info!(to = %to, channel = %channel, "OTP delivery (no email/SMS provider configured; code logged in development only)");
-    Ok(JobOutcome::done(format!("otp via {channel} recorded")))
+    let body = format!(
+        "Your Reelearn sign-in code is {code}\n\nIt expires in {minutes} minutes. If you did not ask for it, ignore this message.\n\nرمز دخولك إلى ريليرن هو {code}، وينتهي خلال {minutes} دقائق."
+    );
+    let answer = ctx
+        .providers
+        .email
+        .send(&to, &format!("{code} is your Reelearn code"), &body)
+        .await
+        .map_err(provider_err)?;
+    Ok(JobOutcome::done(format!("otp via email → {answer}")))
 }
 
 async fn send_invite(
@@ -71,15 +93,37 @@ async fn send_invite(
     let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
     let tenant = tenants::get(tx.conn(), tenant_id).await?;
     let user = users::get(tx.conn(), user_id).await?;
-    let Some(phone) = user.phone_e164.clone() else {
-        tx.commit().await?;
-        return Ok(JobOutcome::done("invite skipped: no phone".into()));
-    };
     let link = format!(
         "{}/t/{}?inv=welcome",
         ctx.state.config.public_base_url.trim_end_matches('/'),
         tenant.slug
     );
+    let Some(phone) = user.phone_e164.clone() else {
+        let Some(email) = user.email.clone() else {
+            tx.commit().await?;
+            return Ok(JobOutcome::done(
+                "invite skipped: no phone or e-mail".into(),
+            ));
+        };
+        let delivery = deliveries::schedule(
+            tx.conn(),
+            tenant_id,
+            user.id,
+            None,
+            Channel::App,
+            "invite",
+            Utc::now(),
+        )
+        .await?;
+        tx.commit().await?;
+        let body = format!(
+            "Hi {},\n\n{} added you to Reelearn: one minute a day on your job.\n\nOpen it here: {link}\n",
+            user.first_name(),
+            tenant.name
+        );
+        let subject = format!("{} invited you to Reelearn", tenant.name);
+        return deliver_email(ctx, tenant_id, delivery.id, &email, &subject, &body).await;
+    };
     let body = match user.preferred_language.as_str() {
         "ar" => format!("أهلاً {} 👋 {} أضافتك إلى ريليرن: دقيقة كل يوم عن عملك، على هذا الرقم، في وقت الدوام. أرسلي ابدأ لتصلك أول ريل، أو افتحي التطبيق: {link}", user.first_name(), tenant.name),
         _ => format!("Hi {} 👋 {} added you to Reelearn: one minute a day on your job, on this number, during your shift. Reply START for today's first reel, or open the app: {link}", user.first_name(), tenant.name),
@@ -95,7 +139,21 @@ async fn send_invite(
     )
     .await?;
     tx.commit().await?;
-    deliver_whatsapp(ctx, tenant_id, delivery.id, &phone, &body, None).await
+    let notice = Notice {
+        purpose: "invite",
+        language: user.preferred_language.clone(),
+        params: vec![user.first_name().to_string(), tenant.name.clone(), link],
+    };
+    deliver_whatsapp(
+        ctx,
+        tenant_id,
+        delivery.id,
+        &phone,
+        &body,
+        None,
+        Some(notice),
+    )
+    .await
 }
 
 async fn send_review_request(
@@ -125,6 +183,7 @@ async fn send_review_request(
     } else {
         Channel::App
     };
+    let first_name = user.first_name().to_string();
     let delivery = deliveries::schedule(
         tx.conn(),
         tenant_id,
@@ -136,9 +195,29 @@ async fn send_review_request(
     )
     .await?;
     tx.commit().await?;
-    match user.phone_e164 {
-        Some(phone) => deliver_whatsapp(ctx, tenant_id, delivery.id, &phone, &body, None).await,
-        None => mark_logged(ctx, tenant_id, delivery.id, "email").await,
+    match (user.phone_e164, user.email) {
+        (Some(phone), _) => {
+            let notice = Notice {
+                purpose: "review",
+                language: user.preferred_language.clone(),
+                params: vec![first_name, reel.title.clone(), link],
+            };
+            deliver_whatsapp(
+                ctx,
+                tenant_id,
+                delivery.id,
+                &phone,
+                &body,
+                None,
+                Some(notice),
+            )
+            .await
+        }
+        (None, Some(email)) => {
+            let subject = format!("A reel is waiting for your sign-off: {}", reel.title);
+            deliver_email(ctx, tenant_id, delivery.id, &email, &subject, &body).await
+        }
+        (None, None) => mark_logged(ctx, tenant_id, delivery.id, "app").await,
     }
 }
 
@@ -178,6 +257,16 @@ async fn send_scheduled(
         _ => daily_minute_message(&mut tx, &user, delivery.plan_id).await?,
     };
     tx.commit().await?;
+    // Bot replies answer a message the person just sent, so they go as they are. Everything the
+    // platform starts by itself is a notice.
+    let notice = match kind {
+        "whatsapp_message" | "bot_reply" => None,
+        _ => Some(Notice {
+            purpose: "reminder",
+            language: user.preferred_language.clone(),
+            params: vec![user.first_name().to_string()],
+        }),
+    };
     match (
         user.phone_e164.clone(),
         delivery.channel.includes_whatsapp(),
@@ -190,6 +279,7 @@ async fn send_scheduled(
                 &phone,
                 &body,
                 video_key.as_deref(),
+                notice,
             )
             .await
         }
@@ -232,9 +322,16 @@ async fn deliver_whatsapp(
     phone: &str,
     body: &str,
     video_key: Option<&str>,
+    notice: Option<Notice>,
 ) -> Result<JobOutcome, JobError> {
-    let result = match video_key {
-        Some(key) => {
+    let whatsapp = &ctx.providers.whatsapp;
+    let result = match (&notice, video_key) {
+        // A template carries the message; the reel itself follows when the person replies.
+        (Some(n), _) if whatsapp.has_template(n.purpose) => {
+            whatsapp.send_notice(phone, n, body).await
+        }
+        (Some(n), None) => whatsapp.send_notice(phone, n, body).await,
+        (_, Some(key)) => {
             let url = ctx.state.storage.presign_get(key);
             ctx.state
                 .cache
@@ -244,9 +341,9 @@ async fn deliver_whatsapp(
                     std::time::Duration::from_secs(50 * 60),
                 )
                 .await;
-            ctx.providers.whatsapp.send_video(phone, body, &url).await
+            whatsapp.send_video(phone, body, &url).await
         }
-        None => ctx.providers.whatsapp.send_text(phone, body).await,
+        (None, None) => whatsapp.send_text(phone, body).await,
     };
     let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
     match result {
@@ -292,6 +389,48 @@ async fn deliver_whatsapp(
     }
 }
 
+async fn deliver_email(
+    ctx: &Ctx,
+    tenant_id: Uuid,
+    delivery_id: Uuid,
+    to: &str,
+    subject: &str,
+    body: &str,
+) -> Result<JobOutcome, JobError> {
+    let result = ctx.providers.email.send(to, subject, body).await;
+    let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+    match result {
+        Ok(answer) => {
+            deliveries::mark(
+                tx.conn(),
+                delivery_id,
+                DeliveryStatus::Sent,
+                Some("email"),
+                None,
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(JobOutcome::done(format!("email → {answer}")))
+        }
+        Err(e) if e.is_transient() => {
+            tx.rollback().await?;
+            Err(JobError::Transient(e.to_string()))
+        }
+        Err(e) => {
+            deliveries::mark(
+                tx.conn(),
+                delivery_id,
+                DeliveryStatus::Failed,
+                None,
+                Some(&e.to_string()),
+            )
+            .await?;
+            tx.commit().await?;
+            Err(JobError::Permanent(e.to_string()))
+        }
+    }
+}
+
 async fn mark_logged(
     ctx: &Ctx,
     tenant_id: Uuid,
@@ -308,7 +447,7 @@ async fn mark_logged(
     )
     .await?;
     tx.commit().await?;
-    tracing::info!(%delivery_id, channel, "delivery recorded; no push/email provider configured");
+    tracing::info!(%delivery_id, channel, "delivery recorded for the app; there is no push provider");
     Ok(JobOutcome::done(format!(
         "{channel} delivery recorded (no provider)"
     )))

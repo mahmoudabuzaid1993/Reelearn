@@ -343,6 +343,26 @@ impl WhatsAppSender for FakeWhatsApp {
     }
 }
 
+/// Records what would have been mailed: `(to, subject, body)`.
+#[derive(Default)]
+pub struct FakeEmail {
+    pub sent: Mutex<Vec<(String, String, String)>>,
+}
+
+#[async_trait]
+impl EmailSender for FakeEmail {
+    fn name(&self) -> &'static str {
+        "fake-email"
+    }
+    async fn send(&self, to: &str, subject: &str, body: &str) -> Result<String, ProviderError> {
+        tracing::info!(to = %to, subject = %subject, "fake e-mail");
+        if let Ok(mut s) = self.sent.lock() {
+            s.push((to.to_string(), subject.to_string(), body.to_string()));
+        }
+        Ok("250 fake".into())
+    }
+}
+
 /// Deterministic tags: the topic, then the longest distinct words of the idea.
 fn fake_tags(topic: &str, idea: &str) -> Vec<String> {
     const STOP: [&str; 12] = [

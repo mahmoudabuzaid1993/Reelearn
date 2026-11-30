@@ -807,6 +807,8 @@ pub struct Integration {
     pub status: String,
     pub last_sync_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
+    /// False for integrations that are planned but not built: their keys are refused.
+    pub available: bool,
     pub public_config: serde_json::Value,
 }
 

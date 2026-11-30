@@ -26,6 +26,9 @@ pub struct Ctx {
     pub providers: Providers,
     /// Resolve each company's keys (its own, else the platform's) per job.
     pub per_company: bool,
+    /// Tests only: `providers` stands in for the slots a company has no key for. Production
+    /// leaves this off, so a missing key is reported instead of producing placeholder output.
+    pub stand_in: bool,
 }
 
 impl Ctx {
@@ -35,6 +38,7 @@ impl Ctx {
             state,
             providers,
             per_company: false,
+            stand_in: false,
         }
     }
 
@@ -44,6 +48,15 @@ impl Ctx {
             state,
             providers: Providers::fake(),
             per_company: true,
+            stand_in: false,
+        }
+    }
+
+    /// Per-company keys with the fakes filling the slots that have none (tests).
+    pub fn per_company_with_fakes(state: AppState) -> Ctx {
+        Ctx {
+            stand_in: true,
+            ..Ctx::per_company(state)
         }
     }
 
@@ -56,7 +69,11 @@ impl Ctx {
             return Ok(self.providers.clone());
         }
         let resolved = reelearn_api::services::ai::resolve(&self.state, tenant_id).await?;
-        Ok(Providers::from_resolved(self.state.http.clone(), &resolved))
+        Ok(Providers::from_resolved_over(
+            self.state.http.clone(),
+            &resolved,
+            self.stand_in.then(|| self.providers.clone()),
+        ))
     }
 
     /// A copy of this context bound to one company's providers.
@@ -68,6 +85,7 @@ impl Ctx {
             state: self.state.clone(),
             providers: self.providers_for(tenant_id).await?,
             per_company: false,
+            stand_in: false,
         })
     }
 

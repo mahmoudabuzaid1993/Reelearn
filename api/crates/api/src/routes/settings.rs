@@ -53,6 +53,7 @@ fn view(state: &AppState, row: &integrations::IntegrationRow) -> Integration {
         status: row.status.clone(),
         last_sync_at: row.last_sync_at,
         last_error: row.last_error.clone(),
+        available: row.kind.available(),
         public_config: public_config(row.kind, &config),
     }
 }
@@ -73,6 +74,7 @@ async fn list(
                 status: "disconnected".into(),
                 last_sync_at: None,
                 last_error: None,
+                available: k.available(),
                 public_config: serde_json::json!({}),
             },
         })
@@ -92,6 +94,12 @@ async fn upsert(
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<Integration>, ApiError> {
     let kind = parse_kind(&kind)?;
+    if !kind.available() {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "the {} integration is not available yet, so its keys are not stored",
+            kind.as_str()
+        )));
+    }
     let incoming = body
         .as_object()
         .ok_or_else(|| ApiError::BadRequest("body must be a JSON object".into()))?;
@@ -119,13 +127,7 @@ async fn upsert(
             merged.insert(k.clone(), v.clone());
         }
     }
-    let has_required = kind.required_keys().iter().all(|k| {
-        merged
-            .get(*k)
-            .and_then(|v| v.as_str())
-            .map(|s| !s.is_empty())
-            .unwrap_or(false)
-    });
+    let has_required = crate::services::ai::has_credentials(kind.as_str(), &merged);
     let status = if has_required {
         "connected"
     } else {
@@ -183,7 +185,10 @@ async fn test(
                         .unwrap_or(true)
                 })
                 .collect();
-            if !missing.is_empty() {
+            let usable = config
+                .as_object()
+                .is_some_and(|m| crate::services::ai::has_credentials(kind.as_str(), m));
+            if !missing.is_empty() || !usable {
                 integrations::set_status(
                     tx.conn(),
                     kind,
@@ -193,7 +198,11 @@ async fn test(
                 .await?;
                 TestResult {
                     ok: false,
-                    message: format!("missing: {}", missing.join(", ")),
+                    message: if missing.is_empty() {
+                        "incomplete: a key secret or an endpoint is missing".into()
+                    } else {
+                        format!("missing: {}", missing.join(", "))
+                    },
                 }
             } else {
                 let message = probe(&state, kind, &config).await;
@@ -207,7 +216,7 @@ async fn test(
                 .await?;
                 TestResult {
                     ok,
-                    message: message.unwrap_or_else(|| "credentials present and accepted".into()),
+                    message: message.unwrap_or_else(|| accepted_message(&state).into()),
                 }
             }
         }
@@ -216,7 +225,16 @@ async fn test(
     Ok(Json(result))
 }
 
-/// Live probe for providers with a cheap authenticated endpoint; `None` means OK.
+pub(crate) fn accepted_message(state: &AppState) -> &'static str {
+    if state.is_development() {
+        "saved (the live check is skipped on a development server)"
+    } else {
+        "the provider accepted these credentials"
+    }
+}
+
+/// Live check that the saved credentials work, against the vendor itself; `None` means OK.
+/// A development server skips it (its keys are placeholders).
 pub(crate) async fn probe(
     state: &AppState,
     kind: IntegrationKind,
@@ -225,6 +243,16 @@ pub(crate) async fn probe(
     if state.is_development() {
         return None;
     }
+    probe_live(&state.http, kind, config).await
+}
+
+pub(crate) async fn probe_live(
+    http: &reqwest::Client,
+    kind: IntegrationKind,
+    config: &serde_json::Value,
+) -> Option<String> {
+    let empty = serde_json::Map::new();
+    let map = config.as_object().unwrap_or(&empty);
     let get = |k: &str| {
         config
             .get(k)
@@ -241,31 +269,77 @@ pub(crate) async fn probe(
             b.trim_end_matches('/').to_string()
         }
     };
-    let req = match kind {
-        IntegrationKind::AiClaude => state
-            .http
+    let vendor = crate::services::ai::vendor(kind.as_str(), map);
+    // Statuses that prove the key was accepted, besides 2xx.
+    let mut also_ok: &[u16] = &[];
+    let req = match (kind, vendor.as_str()) {
+        (IntegrationKind::AiClaude, _) => http
             .get("https://api.anthropic.com/v1/models")
             .header("x-api-key", get("api_key"))
             .header("anthropic-version", "2023-06-01"),
-        IntegrationKind::AiMuse => state
-            .http
+        (IntegrationKind::AiMuse, _) => http
             .get(format!("{}/models", base("https://api.meta.ai/v1")))
             .bearer_auth(get("api_key")),
-        IntegrationKind::AiTypesafe => state
-            .http
+        (IntegrationKind::AiTypesafe, _) => http
             .get(format!("{}/v1/models", base("https://api.typesafe.ai")))
             .bearer_auth(get("api_key")),
-        IntegrationKind::Whatsapp => state
-            .http
+        (IntegrationKind::Whatsapp, _) => http
             .get(format!(
-                "https://graph.facebook.com/v20.0/{}",
+                "{}/{}",
+                base("https://graph.facebook.com/v21.0"),
                 get("phone_number_id")
             ))
             .bearer_auth(get("access_token")),
-        _ => return None,
+        (IntegrationKind::AiHiggsfield, "higgsfield") => {
+            // Higgsfield has no account endpoint: ask for a request that cannot exist. A good key
+            // answers 404, a bad one 401.
+            also_ok = &[404];
+            let key = get("api_key");
+            let credentials = if key.contains(':') {
+                key
+            } else {
+                format!("{key}:{}", get("secret"))
+            };
+            http.get(format!(
+                "{}/requests/00000000-0000-4000-8000-000000000000/status",
+                base("https://api.higgsfield.ai")
+            ))
+            .header("authorization", format!("Key {credentials}"))
+        }
+        (IntegrationKind::Voice, "elevenlabs") => {
+            let voice = get("default_voice");
+            let url = if voice.is_empty() {
+                format!("{}/v1/voices", base("https://api.elevenlabs.io"))
+            } else {
+                // Also proves the default voice exists for this account.
+                format!("{}/v1/voices/{voice}", base("https://api.elevenlabs.io"))
+            };
+            http.get(url).header("xi-api-key", get("api_key"))
+        }
+        (IntegrationKind::Asr, "openai") => http
+            .get(format!("{}/models", base("https://api.openai.com/v1")))
+            .bearer_auth(get("api_key")),
+        (IntegrationKind::AiHiggsfield | IntegrationKind::Voice | IntegrationKind::Asr, _) => {
+            // A custom bridge: it must answer its health check with the key.
+            http.get(format!("{}/health", base("")))
+                .bearer_auth(get("api_key"))
+        }
+        (IntegrationKind::Email, _) => {
+            return match crate::services::email::Smtp::from_config(map) {
+                Ok(smtp) => smtp.check().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+        }
+        _ => return Some("this integration is not available yet".into()),
     };
-    match req.send().await {
-        Ok(r) if r.status().is_success() => None,
+    match req.timeout(std::time::Duration::from_secs(15)).send().await {
+        Ok(r) if r.status().is_success() || also_ok.contains(&r.status().as_u16()) => None,
+        Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
+            Some(format!("the key was refused ({})", r.status()))
+        }
+        Ok(r) if r.status().as_u16() == 404 => {
+            Some("not found: check the ID (phone number, voice or endpoint)".into())
+        }
         Ok(r) => Some(format!("provider answered {}", r.status())),
         Err(e) => Some(format!("provider unreachable: {e}")),
     }

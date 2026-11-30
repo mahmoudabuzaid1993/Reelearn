@@ -3,7 +3,9 @@ import type { AiPlan, ProviderAccess, ReelQuality } from "@/lib/api/types";
 /** The AI providers a company routes work to, in display order. */
 export const AI_PROVIDERS = ["ai_muse", "ai_claude", "ai_typesafe"] as const;
 /** Media and messaging providers that also resolve per company. */
-export const MEDIA_PROVIDERS = ["ai_higgsfield", "voice", "asr", "whatsapp"] as const;
+export const MEDIA_PROVIDERS = ["ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
+/** Providers billed per message by their own vendor, so they carry no price fields. */
+export const UNPRICED: readonly string[] = ["whatsapp", "email"];
 export const ALL_PROVIDERS = [...AI_PROVIDERS, ...MEDIA_PROVIDERS] as const;
 export type ProviderKind = (typeof ALL_PROVIDERS)[number];
 
@@ -86,10 +88,50 @@ export const PROVIDER_FIELDS: Record<ProviderKind, { name: string; secret?: bool
   ai_muse: [{ name: "api_key", secret: true }, { name: "model", optional: true }, { name: "base_url", optional: true }],
   ai_claude: [{ name: "api_key", secret: true }, { name: "model", optional: true }],
   ai_typesafe: [{ name: "api_key", secret: true }, { name: "model", optional: true }, { name: "base_url", optional: true }],
-  ai_higgsfield: [{ name: "api_key", secret: true }, { name: "base_url" }, { name: "provider", optional: true }],
-  voice: [{ name: "api_key", secret: true }, { name: "base_url" }, { name: "default_voice", optional: true }],
-  asr: [{ name: "api_key", secret: true }, { name: "base_url" }],
-  whatsapp: [{ name: "phone_number_id" }, { name: "access_token", secret: true }],
+  // Higgsfield signs with a key ID and a key secret; the model is the endpoint path of the video model.
+  ai_higgsfield: [
+    { name: "api_key", secret: true },
+    { name: "secret", secret: true },
+    { name: "model", optional: true },
+    { name: "provider", optional: true },
+    { name: "base_url", optional: true },
+    { name: "webhook_secret", secret: true, optional: true },
+  ],
+  voice: [
+    { name: "api_key", secret: true },
+    { name: "default_voice" },
+    { name: "model", optional: true },
+    { name: "provider", optional: true },
+    { name: "base_url", optional: true },
+    { name: "webhook_secret", secret: true, optional: true },
+  ],
+  asr: [
+    { name: "api_key", secret: true },
+    { name: "model", optional: true },
+    { name: "provider", optional: true },
+    { name: "base_url", optional: true },
+    { name: "webhook_secret", secret: true, optional: true },
+  ],
+  whatsapp: [
+    { name: "phone_number_id" },
+    { name: "access_token", secret: true },
+    { name: "app_secret", secret: true, optional: true },
+    { name: "verify_token", secret: true, optional: true },
+    { name: "template_otp", optional: true },
+    { name: "template_invite", optional: true },
+    { name: "template_reminder", optional: true },
+    { name: "template_review", optional: true },
+    { name: "template_language", optional: true },
+  ],
+  email: [
+    { name: "host" },
+    { name: "from" },
+    { name: "from_name", optional: true },
+    { name: "username", optional: true },
+    { name: "password", secret: true, optional: true },
+    { name: "port", optional: true },
+    { name: "security", optional: true },
+  ],
 };
 
 export const PRICE_FIELDS = ["price_input_per_mtok", "price_output_per_mtok", "price_per_call"] as const;

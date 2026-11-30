@@ -211,7 +211,7 @@ async fn test(
         match probe(&state, ik, &Value::Object(cfg)).await {
             None => TestResult {
                 ok: true,
-                message: "credentials present and accepted".into(),
+                message: crate::routes::settings::accepted_message(&state).into(),
             },
             Some(m) => TestResult {
                 ok: false,

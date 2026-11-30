@@ -1,6 +1,7 @@
 //! Application services: orchestration between repositories, domain rules and caches.
 
 pub mod ai;
+pub mod email;
 pub mod engine;
 pub mod learn;
 pub mod media;

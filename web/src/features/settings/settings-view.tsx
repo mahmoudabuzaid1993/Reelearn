@@ -20,12 +20,13 @@ import { useToast } from "@/components/ui/toast";
 import { AiPanel } from "@/features/ai/ai-panel";
 import { configPatch, PRICE_FIELDS, PROVIDER_FIELDS, type ProviderKind } from "@/features/ai/logic/ai";
 import { DeliverySettingsForm } from "./delivery-settings-form";
+import { fieldHint } from "./field-hint";
 
 type Tab = "integrations" | "ai" | "delivery" | "residency" | "credits";
 
 const GROUPS: { key: string; kinds: IntegrationKind[] }[] = [
   { key: "identity", kinds: ["sso_entra", "hris_jisr", "hris_bayzat"] },
-  { key: "channels", kinds: ["whatsapp", "teams"] },
+  { key: "channels", kinds: ["whatsapp", "email", "teams"] },
   { key: "ai", kinds: ["ai_muse", "ai_claude", "ai_typesafe", "ai_higgsfield", "ai_veo", "voice", "asr"] },
   { key: "storage", kinds: ["storage"] },
 ];
@@ -83,8 +84,22 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
           <ul className="divide-y divide-line">
             {group.kinds.map((kind) => {
               const item = query.data.find((i) => i.kind === kind) ?? { kind, status: "disconnected" as const, last_sync_at: null, last_error: null, public_config: {} };
+              if (item.available === false) {
+                // Planned: listed so admins know it is coming, with nothing to fill in.
+                return (
+                  <li key={kind} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid={`integration-${kind}`}>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-slate">{t(`kinds.${kind}`)}</p>
+                        <Badge tone="neutral">{t("status.planned")}</Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate">{t("plannedHint")}</p>
+                    </div>
+                  </li>
+                );
+              }
               return (
-                <li key={kind} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <li key={kind} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid={`integration-${kind}`}>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <p className="font-medium text-ink">{t(`kinds.${kind}`)}</p>
@@ -121,15 +136,8 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
   );
 }
 
-const FIELDS: Partial<Record<IntegrationKind, { name: string; secret?: boolean; optional?: boolean }[]>> = {
-  hris_jisr: [{ name: "company_id" }, { name: "api_key", secret: true }],
-  hris_bayzat: [{ name: "company_id" }, { name: "api_token", secret: true }],
-  sso_entra: [{ name: "tenant_id" }, { name: "client_id" }, { name: "client_secret", secret: true }],
-  teams: [{ name: "tenant_id" }, { name: "app_password", secret: true }],
-  ai_veo: [{ name: "project_id" }, { name: "api_key", secret: true }],
-  storage: [{ name: "bucket" }, { name: "region" }, { name: "secret_key", secret: true }],
-  ...PROVIDER_FIELDS,
-};
+/** Only integrations the platform acts on have fields; planned ones are shown without a form. */
+const FIELDS: Partial<Record<IntegrationKind, { name: string; secret?: boolean; optional?: boolean }[]>> = PROVIDER_FIELDS;
 
 /** AI providers can carry the company's own vendor prices, so usage shows what its keys cost. */
 const PRICED: IntegrationKind[] = ["ai_muse", "ai_claude", "ai_typesafe", "ai_higgsfield", "voice", "asr"];
@@ -184,18 +192,21 @@ function IntegrationDialog({ kind, onClose }: { kind: IntegrationKind | null; on
         {fields.map((f) => (
           <Field key={f.name} label={f.optional ? `${label(f.name)} (${t("fields.optional")})` : label(f.name)}>
             {({ id }) => (
-              <Input
-                id={id}
-                dir="ltr"
-                type={f.secret ? "password" : "text"}
-                inputMode={f.name.startsWith("price_") ? "decimal" : undefined}
-                autoComplete="off"
-                value={values[f.name] ?? ""}
-                onChange={(e) => {
-                  setValues((v) => ({ ...v, [f.name]: e.target.value }));
-                  setTouched((s) => new Set(s).add(f.name));
-                }}
-              />
+              <>
+                <Input
+                  id={id}
+                  dir="ltr"
+                  type={f.secret ? "password" : "text"}
+                  inputMode={f.name.startsWith("price_") ? "decimal" : undefined}
+                  autoComplete="off"
+                  value={values[f.name] ?? ""}
+                  onChange={(e) => {
+                    setValues((v) => ({ ...v, [f.name]: e.target.value }));
+                    setTouched((s) => new Set(s).add(f.name));
+                  }}
+                />
+                {fieldHint(t, kind, f.name) ? <p className="mt-1 text-xs text-slate">{fieldHint(t, kind, f.name)}</p> : null}
+              </>
             )}
           </Field>
         ))}
