@@ -61,3 +61,17 @@ lib/features/<auth|today|player|saved|progress|settings|team|record>/{data,domai
   pick, each with a uuid v4 `Idempotency-Key` persisted in the offline queue
   (`shared_preferences`) and replayed once on reconnect.
 * Tokens live in `flutter_secure_storage`; a 401 refreshes once and retries.
+
+## Release signing (Android)
+
+Release builds read the upload keystore from `android/key.properties` (copy
+`android/key.properties.example`; the file and any `*.jks` are ignored by git) or, in
+CI, from `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. With neither set, a release build falls back to the debug key
+and prints a warning; that build is for local runs only.
+
+```sh
+keytool -genkey -v -keystore android/upload-keystore.jks -keyalg RSA -keysize 2048 \
+  -validity 10000 -alias upload
+flutter build appbundle --release --dart-define=API_BASE=https://<api-host>/v1
+```

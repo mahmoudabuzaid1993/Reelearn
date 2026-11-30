@@ -8,7 +8,8 @@ COPY db ./db
 RUN cd api && cargo build --release -p reelearn-api -p reelearn-worker
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# ffmpeg is for the worker: Muse keyframe-to-MP4 renders and podcast audio conversion.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /src/api/target/release/reelearn-api /src/api/target/release/reelearn-worker /usr/local/bin/
 COPY openapi/openapi.yaml /app/openapi/openapi.yaml

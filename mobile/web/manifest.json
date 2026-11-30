@@ -1,6 +1,6 @@
 {
-    "name": "reelearn_mobile",
-    "short_name": "reelearn_mobile",
+    "name": "Reelearn",
+    "short_name": "Reelearn",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

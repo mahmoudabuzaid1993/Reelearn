@@ -1,0 +1,7 @@
+# Copy to key.properties (ignored by git) and fill in. In CI, set ANDROID_KEYSTORE_PATH,
+# ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD instead.
+# storeFile is relative to android/app, or absolute.
+storeFile=../upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=
