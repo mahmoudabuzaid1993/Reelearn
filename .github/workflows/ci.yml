@@ -94,6 +94,9 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: an unpinned "stable" moved to 3.50, whose new deprecations fail the analyzer.
+          # Raise this together with the migration to the new UI packages.
+          flutter-version: 3.47.9
           cache: true
       - run: flutter pub get
         working-directory: mobile
