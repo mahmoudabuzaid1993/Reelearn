@@ -401,8 +401,7 @@
     "invite": "Invite a person",
     "tabs": {
       "people": "People",
-      "groups": "Groups",
-      "hris": "HRIS sync"
+      "groups": "Groups"
     },
     "search": "Search",
     "searchPlaceholder": "Name, email or employee no.",
@@ -487,21 +486,6 @@
       "members": "{n} members",
       "name": "Name",
       "kind": "Kind"
-    },
-    "hris": {
-      "title": "HRIS sync log",
-      "hint": "Nightly sync from your HR system. New joiners are invited; leavers are deactivated.",
-      "manage": "Manage integrations",
-      "empty": "No sync runs yet",
-      "emptyHint": "Connect Jisr or Bayzat in Settings to start nightly sync.",
-      "when": "When",
-      "provider": "Provider",
-      "created": "Created",
-      "updated": "Updated",
-      "skipped": "Unchanged",
-      "status": "Status",
-      "ok": "OK",
-      "error": "Error"
     }
   },
   "topics": {
@@ -580,7 +564,7 @@
     "newSource": {
       "step": "Step 1 of 4",
       "title": "Pick a source",
-      "subtitle": "A handbook, a web page, a talk, or just a topic. Claude extracts the key ideas first; nothing is rendered yet.",
+      "subtitle": "A handbook, a web page, a talk, or just a topic. The key ideas are extracted first; nothing is rendered yet.",
       "pick": "Source",
       "modes": {
         "file": "Upload a file",
@@ -689,7 +673,9 @@
       "viewPlan": "View plan and credits",
       "confirm": "I have checked the quote and want to start",
       "start": "Start generation",
-      "reviewable": "Storyboard is reviewable before publishing"
+      "reviewable": "Storyboard is reviewable before publishing",
+      "defaultVoice": "Default voice",
+      "noVoice": "No voice provider is set up, so reels are captioned without narration."
     },
     "progress": {
       "step": "Step 3 of 4",
@@ -894,10 +880,9 @@
       "youHave": "You have {n} topics.",
       "manageTopics": "Manage topics",
       "people": "People",
-      "peopleHint": "Import from Jisr or Bayzat, upload a CSV with a preview, or invite one person.",
+      "peopleHint": "Upload a CSV with a preview, or invite one person.",
       "importCsv": "Import CSV",
       "inviteOne": "Invite a person",
-      "connectHris": "Connect HRIS",
       "peopleCount": "{n} people in the workspace.",
       "privacy": "Managers will see readiness per topic and team averages. HR sees hours on mandatory topics. Nobody sees individual answers, saved reels or watch times.",
       "continue": "Continue to delivery"

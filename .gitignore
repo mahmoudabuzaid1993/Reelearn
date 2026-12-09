@@ -33,3 +33,4 @@ mobile/**/*.freezed.dart
 .DS_Store
 .idea/
 .vscode/
+.claude/launch.json

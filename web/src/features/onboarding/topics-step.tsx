@@ -120,9 +120,6 @@ export function TopicsStep() {
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setImportOpen(true)}>{t("importCsv")}</Button>
               <Button onClick={() => setInvite(true)}>{t("inviteOne")}</Button>
-              <Link href="/settings" className="inline-flex h-10 items-center rounded-[10px] border border-line bg-surface px-4 font-display text-sm font-medium text-ink hover:bg-surface-muted">
-                {t("connectHris")}
-              </Link>
             </div>
             <p className="text-sm text-slate">{people.data ? t("peopleCount", { n: people.data.items.length }) : null}</p>
             <p className="rounded-[10px] bg-paper px-3 py-2 text-xs text-slate">{t("privacy")}</p>

@@ -107,7 +107,7 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get otpHint => 'رمز من 4 أرقام';
+  String get otpHint => 'الرمز الذي وصلك';
 
   @override
   String otpWrong(String attempts) {
@@ -389,7 +389,15 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String longestStreak(int days) {
-    return 'أطول سلسلة: $days يومًا';
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'أطول سلسلة: $days يومًا',
+      few: 'أطول سلسلة: $days أيام',
+      two: 'أطول سلسلة: يومان',
+      one: 'أطول سلسلة: يوم واحد',
+    );
+    return '$_temp0';
   }
 
   @override

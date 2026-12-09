@@ -42,6 +42,10 @@ In production nothing falls back to placeholder output. A step whose provider ha
 with a message naming the missing key, and a sign-in code request answers 503 when its channel
 cannot deliver. Development and tests use the fakes.
 
+**Narration voices.** The studio's voice pickers are filled from `GET /admin/voices`, which lists
+the voices in the company's voice account (ElevenLabs `GET /v1/voices`). "Default voice" sends no
+voice ID, so the provider's `default_voice` setting is used.
+
 **WhatsApp templates.** WhatsApp delivers a message the business starts only as an approved
 template, unless the person wrote in the last 24 hours. Create these in WhatsApp Manager and put
 their names in the WhatsApp settings; a purpose with no template is sent as plain text:

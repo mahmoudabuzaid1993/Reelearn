@@ -45,7 +45,7 @@
       }
     }
   },
-  "otpHint": "4-digit code",
+  "otpHint": "Code from the message",
   "otpWrong": "That code isn't right. {attempts} attempts left.",
   "@otpWrong": {
     "placeholders": {
@@ -263,7 +263,7 @@
   "weeklyTitle": "Week by week",
   "byTopicTitle": "By topic",
   "milestonesTitle": "Milestones",
-  "longestStreak": "Longest streak: {days} days",
+  "longestStreak": "{days, plural, =1{Longest streak: 1 day} other{Longest streak: {days} days}}",
   "@longestStreak": {
     "placeholders": {
       "days": {

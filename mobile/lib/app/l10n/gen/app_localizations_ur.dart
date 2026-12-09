@@ -109,7 +109,7 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
-  String get otpHint => '4 ہندسوں کا کوڈ';
+  String get otpHint => 'پیغام میں آیا کوڈ';
 
   @override
   String otpWrong(String attempts) {

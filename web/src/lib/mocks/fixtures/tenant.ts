@@ -258,10 +258,3 @@ export const audit: AuditEntry[] = [
   { id: "00000000-0000-4000-8000-001100000005", actor: { id: IDS.users.noura, full_name: "Noura Al-Harbi" }, action: "user.invited", entity: "user", entity_id: IDS.users.fatimah, diff: { status: [null, "invited"] } as never, at: "2026-10-20T08:00:00Z" },
   { id: "00000000-0000-4000-8000-001100000006", actor: { id: IDS.users.noura, full_name: "Noura Al-Harbi" }, action: "generation_job.created", entity: "generation_job", entity_id: IDS.jobs.done, diff: { cost_credits: 54 } as never, at: "2026-10-10T10:00:00Z" },
 ];
-
-export const hrisSyncLog = [
-  { at: "2026-10-29T03:00:00Z", provider: "Jisr", created: 0, updated: 2, skipped: 5, status: "ok" },
-  { at: "2026-10-28T03:00:00Z", provider: "Jisr", created: 1, updated: 0, skipped: 6, status: "ok" },
-  { at: "2026-10-27T03:00:00Z", provider: "Jisr", created: 0, updated: 0, skipped: 7, status: "ok" },
-  { at: "2026-10-26T03:00:00Z", provider: "Jisr", created: 0, updated: 0, skipped: 0, status: "error", message: "Jisr token expired (401)" },
-] as const;

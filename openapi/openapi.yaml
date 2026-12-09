@@ -1170,6 +1170,12 @@ paths:
       responses:
         "200": { description: Usage, content: { application/json: { schema: { $ref: "#/components/schemas/AiUsage" } } } }
         "422": { $ref: "#/components/responses/Problem" }
+  /admin/voices:
+    get:
+      tags: [ai]
+      summary: Narration voices the company's voice account has, for the studio's voice pickers
+      responses:
+        "200": { description: Voices, content: { application/json: { schema: { $ref: "#/components/schemas/Voices" } } } }
   /platform/me:
     get:
       tags: [platform]
@@ -1967,6 +1973,22 @@ components:
         source: { type: [string, "null"], enum: [console, environment, null] }
         last_error: { type: [string, "null"] }
         public_config: { type: object, additionalProperties: true, description: Secrets masked as •••• }
+    Voices:
+      type: object
+      required: [voices]
+      properties:
+        provider: { type: [string, "null"], description: "The voice vendor in use (elevenlabs, custom, demo), or null when there is none" }
+        default_voice: { type: [string, "null"], description: Used when a reel names no voice }
+        note: { type: [string, "null"], description: Why the list is short or empty }
+        voices:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: { type: string, description: Sent back as presenter.voice_id }
+              name: { type: string }
+              language: { type: [string, "null"] }
     TenantAi:
       type: object
       required: [id, slug, name, plan, calls, platform_cost_usd, billable_usd, company_cost_usd]

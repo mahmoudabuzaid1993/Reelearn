@@ -44,10 +44,21 @@ flutter run --dart-define=API=fake          # no backend needed
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080/v1   # Android emulator against the local API
 ```
 
+## Verified on a simulator (2026-12-09)
+
+Built for the iOS simulator (iPhone 17 Pro, iOS 26.3) and run against the live local API: company
+lookup, phone sign-in with the development code, the welcome screen, Today, the reel player, the
+question card (the answer is saved and the next review date comes back), and Progress. Arabic
+right-to-left sign-in renders correctly. This run found and fixed a crash when the player opened
+(a provider was changed while the screen was building), cut-off labels on the player's side rail,
+a code hint that said four digits (production codes have six) and "1 days" on Progress.
+
 ## Not yet verified
 
-- Camera recording and video playback on a physical device or simulator (widget tests use a stub media builder).
-- The app against the live API end to end (the FakeApi mirrors the seed; the HTTP client is exercised by the interceptor tests only).
+- Video playback with a real reel: the demo data's media files are placeholders, so the player shows no picture.
+- Camera recording (the simulator has no camera) and anything on a physical phone.
+- The Android build: this machine has no Android SDK.
+- Saved, Settings, "Keep going" and the manager screens on a device (covered by widget tests only).
 
 ## Learning engine (2026-11-09)
 

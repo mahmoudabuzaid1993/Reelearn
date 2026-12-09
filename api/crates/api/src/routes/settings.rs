@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
         .route("/admin/integrations/{kind}/test", axum::routing::post(test))
         .route("/admin/ai", get(ai_get).put(ai_put))
         .route("/admin/ai/usage", get(ai_usage))
+        .route("/admin/voices", get(voices))
         .route("/admin/audit", get(audit_list))
 }
 
@@ -566,4 +567,150 @@ async fn audit_list(
         items,
         next_cursor: next,
     }))
+}
+
+// ---------------------------------------------------------------- narration voices
+
+#[derive(Debug, serde::Serialize, PartialEq)]
+struct Voice {
+    /// What the studio sends back as `presenter.voice_id`.
+    id: String,
+    name: String,
+    language: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct Voices {
+    /// The voice vendor in use (`elevenlabs`, `custom`, `demo`), or null when there is none.
+    provider: Option<String>,
+    /// Used when a reel names no voice.
+    default_voice: Option<String>,
+    voices: Vec<Voice>,
+    /// Why the list is short or empty, when the vendor could not be asked.
+    note: Option<String>,
+}
+
+/// ElevenLabs `GET /v1/voices`: `{ voices: [{ voice_id, name, labels: { language } }] }`.
+fn voices_from_elevenlabs(v: &serde_json::Value) -> Vec<Voice> {
+    v["voices"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| {
+                    Some(Voice {
+                        id: x["voice_id"].as_str()?.to_string(),
+                        name: x["name"].as_str().unwrap_or("Voice").trim().to_string(),
+                        language: x["labels"]["language"].as_str().map(str::to_string),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The narration voices this company can use: the ones in its voice account (its own key, else
+/// the platform's). The studio's voice pickers are filled from this, so a reel never asks the
+/// vendor for a voice it does not have.
+async fn voices(State(state): State<AppState>, auth: AuthUser) -> Result<Json<Voices>, ApiError> {
+    if state.is_development() {
+        // The development voice provider accepts any id; these match the demo presenters.
+        let demo = [
+            ("layla-ar-sa", "Layla", "ar"),
+            ("faris-ar-sa", "Faris", "ar"),
+            ("maya-en-gb", "Maya", "en"),
+        ];
+        return Ok(Json(Voices {
+            provider: Some("demo".into()),
+            default_voice: Some("layla-ar-sa".into()),
+            voices: demo
+                .iter()
+                .map(|(id, name, lang)| Voice {
+                    id: (*id).into(),
+                    name: (*name).into(),
+                    language: Some((*lang).into()),
+                })
+                .collect(),
+            note: None,
+        }));
+    }
+    let resolved = crate::services::ai::resolve(&state, auth.tenant_id).await?;
+    let cred = match resolved.get("voice") {
+        Ok(c) => c,
+        Err(e) => {
+            return Ok(Json(Voices {
+                provider: None,
+                default_voice: None,
+                voices: Vec::new(),
+                note: Some(e.message),
+            }))
+        }
+    };
+    let vendor = crate::services::ai::vendor("voice", &cred.config);
+    let default_voice = cred.config_str("default_voice");
+    let only_default = |note: Option<String>| Voices {
+        provider: Some(vendor.clone()),
+        default_voice: default_voice.clone(),
+        voices: default_voice
+            .iter()
+            .map(|id| Voice {
+                id: id.clone(),
+                name: id.clone(),
+                language: None,
+            })
+            .collect(),
+        note,
+    };
+    if vendor != "elevenlabs" {
+        return Ok(Json(only_default(None)));
+    }
+    let url = format!(
+        "{}/v1/voices",
+        cred.base_url("https://api.elevenlabs.io")
+            .trim_end_matches('/')
+    );
+    let answer = state
+        .http
+        .get(url)
+        .header("xi-api-key", cred.secret("api_key"))
+        .timeout(std::time::Duration::from_secs(15))
+        .send()
+        .await;
+    let list = match answer {
+        Ok(r) if r.status().is_success() => r
+            .json::<serde_json::Value>()
+            .await
+            .map(|v| voices_from_elevenlabs(&v))
+            .map_err(|e| format!("the voice list could not be read: {e}")),
+        Ok(r) => Err(format!("the voice provider answered {}", r.status())),
+        Err(e) => Err(format!("the voice provider is unreachable: {e}")),
+    };
+    Ok(Json(match list {
+        Ok(voices) => Voices {
+            provider: Some(vendor),
+            default_voice,
+            voices,
+            note: None,
+        },
+        Err(note) => only_default(Some(note)),
+    }))
+}
+
+#[cfg(test)]
+mod voice_tests {
+    use super::*;
+
+    #[test]
+    fn elevenlabs_voices_keep_id_name_and_language() {
+        let v = serde_json::json!({ "voices": [
+            { "voice_id": "EXAVITQu4vr4xnSDxMaL", "name": " Sarah ", "labels": { "language": "en", "accent": "american" } },
+            { "voice_id": "abc", "name": "Layla" },
+            { "name": "no id" }
+        ] });
+        let voices = voices_from_elevenlabs(&v);
+        assert_eq!(voices.len(), 2);
+        assert_eq!(voices[0].name, "Sarah");
+        assert_eq!(voices[0].language.as_deref(), Some("en"));
+        assert_eq!(voices[1].language, None);
+        assert!(voices_from_elevenlabs(&serde_json::json!({})).is_empty());
+    }
 }

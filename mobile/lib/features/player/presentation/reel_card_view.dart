@@ -371,9 +371,10 @@ class _SideAction extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             borderRadius: BorderRadius.circular(Brand.radius),
+            // Wide and tall enough for a two-line label ("Why am I seeing this").
             child: SizedBox(
-              width: 60,
-              height: 60,
+              width: 76,
+              height: 72,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -381,7 +382,8 @@ class _SideAction extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context)
                         .textTheme

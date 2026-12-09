@@ -83,7 +83,14 @@ class PlayScreen extends ConsumerWidget {
           var memo = ref.read(playMemoProvider);
           if (memo.planId != p.id) {
             memo = PlayMemo(planId: p.id, answers: seedAnswers(p.items));
-            ref.read(playMemoProvider.notifier).state = memo;
+            // Providers must not change while widgets build: remember the new plan right
+            // after this frame. The stack below already starts from `memo`.
+            final fresh = memo;
+            Future.microtask(() {
+              if (ref.read(playMemoProvider).planId != fresh.planId) {
+                ref.read(playMemoProvider.notifier).state = fresh;
+              }
+            });
           }
           final telemetry = ref.read(telemetryProvider);
           final api = ref.read(apiProvider);

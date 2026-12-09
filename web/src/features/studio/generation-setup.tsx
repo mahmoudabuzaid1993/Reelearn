@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useVoices } from "@/lib/api/hooks/ai";
 import { usePeople } from "@/lib/api/hooks/people";
 import { useQuote, useSource, useStartJob } from "@/lib/api/hooks/studio";
 import { useTopics } from "@/lib/api/hooks/topics";
@@ -24,11 +25,6 @@ import { generationSchema } from "./studio.schema";
 
 const LANGS = ["ar", "en", "ur", "bn", "hi", "tl"] as const;
 const STYLES = ["ai_avatar", "motion", "broll"] as const;
-const VOICES = [
-  { id: "layla-ar-sa", name: "Layla (ar-SA)" },
-  { id: "faris-ar-sa", name: "Faris (ar-SA)" },
-  { id: "maya-en-gb", name: "Maya (en-GB)" },
-];
 
 export function GenerationSetup() {
   const t = useTranslations("studio.setup");
@@ -47,7 +43,9 @@ export function GenerationSetup() {
   const [languages, setLanguages] = useState<string[]>(["ar", "en"]);
   const [reelCount, setReelCount] = useState(3);
   const [style, setStyle] = useState<(typeof STYLES)[number]>("ai_avatar");
-  const [voice, setVoice] = useState(VOICES[0]!.id);
+  const voices = useVoices();
+  // Empty means the default voice set with the voice provider.
+  const [voice, setVoice] = useState("");
   const [reviewer, setReviewer] = useState("");
   const [brief, setBrief] = useState("");
   const [confirm, setConfirm] = useState(false);
@@ -56,7 +54,7 @@ export function GenerationSetup() {
   const request = useMemo<GenerationRequest | null>(
     () =>
       sourceId && effectiveTopic
-        ? { source_id: sourceId, topic_id: effectiveTopic, languages, reel_count: reelCount, style, presenter: { voice_id: voice }, reviewer_id: reviewer || undefined, brief: brief || undefined }
+        ? { source_id: sourceId, topic_id: effectiveTopic, languages, reel_count: reelCount, style, presenter: voice ? { voice_id: voice } : {}, reviewer_id: reviewer || undefined, brief: brief || undefined }
         : null,
     [sourceId, effectiveTopic, languages, reelCount, style, voice, reviewer, brief],
   );
@@ -134,12 +132,13 @@ export function GenerationSetup() {
                   ))}
                 </div>
               </fieldset>
-              <Field label={t("voice")}>
+              <Field label={t("voice")} hint={voices.data && !voices.data.provider ? t("noVoice") : (voices.data?.note ?? undefined)}>
                 {({ id }) => (
-                  <Select id={id} value={voice} onChange={(e) => setVoice(e.target.value)}>
-                    {VOICES.map((v) => (
+                  <Select id={id} value={voice} disabled={Boolean(voices.data && !voices.data.provider)} onChange={(e) => setVoice(e.target.value)}>
+                    <option value="">{t("defaultVoice")}</option>
+                    {(voices.data?.voices ?? []).map((v) => (
                       <option key={v.id} value={v.id}>
-                        {v.name}
+                        {v.language ? `${v.name} (${v.language})` : v.name}
                       </option>
                     ))}
                   </Select>

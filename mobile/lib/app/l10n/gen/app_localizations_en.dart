@@ -109,7 +109,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get otpHint => '4-digit code';
+  String get otpHint => 'Code from the message';
 
   @override
   String otpWrong(String attempts) {
@@ -393,7 +393,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String longestStreak(int days) {
-    return 'Longest streak: $days days';
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Longest streak: $days days',
+      one: 'Longest streak: 1 day',
+    );
+    return '$_temp0';
   }
 
   @override

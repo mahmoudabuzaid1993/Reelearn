@@ -38,9 +38,18 @@ Last verified 2026-11-04 on this machine (Node 24, pnpm 10, Playwright chromium)
 
 All data access goes through the generated client (`src/lib/api`, from `../openapi/openapi.yaml`): auth (`/auth/*`, `/tenants`), `/admin/tenant`, `/admin/dashboard`, `/admin/users*`, `/admin/groups*`, `/admin/topics*`, `/admin/uploads`, `/admin/sources*`, `/admin/generation-jobs*`, `/admin/reels*`, `/admin/reports/*`, `/admin/exports*`, `/admin/integrations*`, `/admin/audit`.
 
+## Verified against the live API (2026-12-09)
+
+With `NEXT_PUBLIC_API_MOCK=false` and the API and worker running locally: e-mail sign-in, the
+dashboard, topics, library, people, reports, learning engine, audit, platform, settings, and the
+studio from generation setup through a live quote, a job run by the worker, the storyboard, the reel
+editor and the publish page. No failed requests. This run found and removed the People page's HRIS
+sync tab, which called an endpoint that only the mock had, and replaced the hard-coded narration
+voices with the list from `GET /admin/voices`.
+
 ## Not yet verified
 
-- The console has been exercised against the MSW mock API only (`NEXT_PUBLIC_API_MOCK=true`); the live-API run is part of the integration step in the repository status.
+- Uploading a file as a source, the podcast moments page, CSV import and the HRDF export against the live API (browser tests cover them against the mock).
 
 ## Learning engine (2026-11-09)
 

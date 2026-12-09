@@ -19,6 +19,11 @@ export function useSaveAiRouting() {
   });
 }
 
+/** The narration voices the company's voice account has. */
+export function useVoices() {
+  return useQuery({ queryKey: [...keys.ai, "voices"], queryFn: async () => unwrap(await api.GET("/admin/voices")), staleTime: 5 * 60_000 });
+}
+
 /** `month` is `YYYY-MM`. */
 export function useAiUsage(month: string) {
   return useQuery({

@@ -75,14 +75,3 @@ export function useImportCsv() {
     },
   });
 }
-
-export function useHrisSyncLog() {
-  return useQuery({
-    queryKey: ["hris-sync-log"],
-    queryFn: async () => {
-      const res = await fetch(`${API_BASE}/admin/integrations/hris/sync-log`, { headers: authHeaders() });
-      if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
-      return (await res.json()) as { at: string; provider: string; created: number; updated: number; skipped: number; status: string; message?: string }[];
-    },
-  });
-}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { useVoices } from "@/lib/api/hooks/ai";
 import { useAddVariants, useReel, useUpdateReel } from "@/lib/api/hooks/reels";
 import type { Reel } from "@/lib/api/types";
 import { formatDateTime, formatDuration } from "@/lib/format";
@@ -22,7 +23,6 @@ import { QualityCard } from "@/features/ai/quality-badge";
 import { PhonePreview } from "./phone-preview";
 import { reelEditSchema, type ReelEditInput } from "./studio.schema";
 
-const VOICES = ["layla-ar-sa", "faris-ar-sa", "maya-en-gb"];
 const LANGS = ["ar", "en", "ur", "bn", "hi", "tl"];
 
 export function ReelEditor({ reelId }: { reelId: string }) {
@@ -55,6 +55,7 @@ function toInput(reel: Reel): ReelEditInput {
 function EditorForm({ reel, t, tl, locale }: { reel: Reel; t: ReturnType<typeof useTranslations>; tl: ReturnType<typeof useTranslations>; locale: string }) {
   const tv = useTranslations("validation");
   const tc = useTranslations("common");
+  const voices = useVoices();
   const { toast } = useToast();
   const update = useUpdateReel();
   const variants = useAddVariants();
@@ -149,9 +150,9 @@ function EditorForm({ reel, t, tl, locale }: { reel: Reel; t: ReturnType<typeof 
                 {({ id }) => (
                   <Select id={id} {...form.register("presenter_voice")}>
                     <option value="">{t("keepVoice")}</option>
-                    {VOICES.map((v) => (
-                      <option key={v} value={v}>
-                        {v}
+                    {(voices.data?.voices ?? []).map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.language ? `${v.name} (${v.language})` : v.name}
                       </option>
                     ))}
                   </Select>

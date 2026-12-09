@@ -289,7 +289,7 @@ abstract class AppLocalizations {
   /// No description provided for @otpHint.
   ///
   /// In en, this message translates to:
-  /// **'4-digit code'**
+  /// **'Code from the message'**
   String get otpHint;
 
   /// No description provided for @otpWrong.
@@ -721,7 +721,7 @@ abstract class AppLocalizations {
   /// No description provided for @longestStreak.
   ///
   /// In en, this message translates to:
-  /// **'Longest streak: {days} days'**
+  /// **'{days, plural, =1{Longest streak: 1 day} other{Longest streak: {days} days}}'**
   String longestStreak(int days);
 
   /// No description provided for @reached.

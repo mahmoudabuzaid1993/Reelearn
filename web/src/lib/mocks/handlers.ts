@@ -8,7 +8,7 @@ import { applyLibraryFilters } from "@/features/library/logic/filters";
 import { DEV_OTP_CODE, tokenPairFor, userFromToken } from "./auth";
 import { db, newId, nowIso, persist, record } from "./db";
 import { toListItem } from "./fixtures/content";
-import { dashboard, hrisSyncLog, reportOverview, reportsByGroup, reportsByTopic } from "./fixtures/tenant";
+import { dashboard, reportOverview, reportsByGroup, reportsByTopic } from "./fixtures/tenant";
 import { transcript } from "./fixtures/content";
 import { createJob, materializeJob, retryJob } from "./jobs";
 import { overview, platformIntegrations, PROVIDERS, tenantsAi, usage } from "./fixtures/ai";
@@ -246,8 +246,6 @@ export const handlers = [
     persist();
     return new HttpResponse(null, { status: 204 });
   })),
-  // Not in the contract; used by the HRIS sync log panel (R03). Marked clearly as mock-only.
-  http.get(url("/admin/integrations/hris/sync-log"), authed(() => HttpResponse.json(hrisSyncLog))),
   http.get(url("/admin/sources/:source_id/transcript"), authed(() => HttpResponse.json(transcript))),
 
   // ---------------------------------------------------------------- topics
@@ -631,6 +629,16 @@ export const handlers = [
     return HttpResponse.json(usage(month, db.ai));
   })),
   http.get(url("/platform/me"), authed(() => HttpResponse.json({ operator: true }))),
+  http.get(url("/admin/voices"), authed(() => HttpResponse.json({
+    provider: "demo",
+    default_voice: "layla-ar-sa",
+    note: null,
+    voices: [
+      { id: "layla-ar-sa", name: "Layla", language: "ar" },
+      { id: "faris-ar-sa", name: "Faris", language: "ar" },
+      { id: "maya-en-gb", name: "Maya", language: "en" },
+    ],
+  }))),
   http.get(url("/platform/integrations"), authed(() => HttpResponse.json(platformIntegrations(db.ai)))),
   http.put(url("/platform/integrations/:kind"), authed(async ({ params, request }) => {
     const body = (await request.json()) as Record<string, unknown>;

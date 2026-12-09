@@ -3250,6 +3250,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Narration voices the company's voice account has, for the studio's voice pickers */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Voices */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Voices"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/me": {
         parameters: {
             query?: never;
@@ -4480,6 +4516,20 @@ export interface components {
             public_config: {
                 [key: string]: unknown;
             };
+        };
+        Voices: {
+            /** @description The voice vendor in use (elevenlabs, custom, demo), or null when there is none */
+            provider?: string | null;
+            /** @description Used when a reel names no voice */
+            default_voice?: string | null;
+            /** @description Why the list is short or empty */
+            note?: string | null;
+            voices: {
+                /** @description Sent back as presenter.voice_id */
+                id: string;
+                name: string;
+                language?: string | null;
+            }[];
         };
         TenantAi: {
             /** Format: uuid */

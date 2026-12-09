@@ -18,10 +18,9 @@ import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
 import { CsvImportDialog } from "./csv-import-dialog";
 import { GroupsPanel } from "./groups-panel";
-import { HrisSyncLog } from "./hris-sync-log";
 import { InvitePersonDialog } from "./invite-person-dialog";
 
-type Tab = "people" | "groups" | "hris";
+type Tab = "people" | "groups";
 
 export function PeopleView() {
   const t = useTranslations("people");
@@ -52,12 +51,11 @@ export function PeopleView() {
           setTab(v);
           router.replace(`/people?tab=${v}`);
         }}
-        items={[{ value: "people", label: t("tabs.people") }, { value: "groups", label: t("tabs.groups") }, { value: "hris", label: t("tabs.hris") }]}
+        items={[{ value: "people", label: t("tabs.people") }, { value: "groups", label: t("tabs.groups") }]}
       />
       <div className="mt-6">
         {tab === "people" ? <PeopleTable initialQuery={params.get("q") ?? ""} /> : null}
         {tab === "groups" ? <GroupsPanel /> : null}
-        {tab === "hris" ? <HrisSyncLog /> : null}
       </div>
       <InvitePersonDialog open={invite} onClose={() => setInvite(false)} />
       <CsvImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
