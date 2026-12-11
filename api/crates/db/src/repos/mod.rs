@@ -14,6 +14,7 @@ pub mod jobs;
 pub mod learning;
 pub mod media;
 pub mod plans;
+pub mod profiles;
 pub mod reels;
 pub mod stats;
 pub mod studio;

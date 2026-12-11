@@ -788,4 +788,144 @@ class AppLocalizationsUr extends AppLocalizations {
 
   @override
   String get topicsMuteRequired => 'لازمی موضوعات خاموش نہیں ہو سکتے۔';
+
+  @override
+  String get reasonSimilar =>
+      'جنہوں نے وہی مکمل کیا جو آپ نے کیا، انہیں یہ پسند آیا';
+
+  @override
+  String get reasonTrending => 'آج آپ کے ساتھی یہ سیکھ رہے ہیں';
+
+  @override
+  String get usefulQuestion => 'کیا یہ ریل آپ کے کام کے لیے مفید تھی؟';
+
+  @override
+  String get usefulYes => 'ہاں';
+
+  @override
+  String get usefulNo => 'زیادہ نہیں';
+
+  @override
+  String get usefulThanks => 'شکریہ۔ اس سے طے ہوتا ہے کہ آگے کیا دکھے گا۔';
+
+  @override
+  String get profileOpen => 'آپ کا لرننگ پروفائل';
+
+  @override
+  String get profileOpenHint =>
+      'ایپ نے آپ کے سیکھنے کے انداز کے بارے میں کیا جانا';
+
+  @override
+  String get profileTitle => 'آپ کا لرننگ پروفائل';
+
+  @override
+  String get profileVisible =>
+      'آپ کی کمپنی کے ایڈمن یہ پروفائل دیکھ سکتے ہیں۔ وہ اسے مواد کی منصوبہ بندی کے لیے استعمال کرتے ہیں، آپ کے کام کو جانچنے کے لیے نہیں۔ وہ آپ کے جوابات کبھی نہیں دیکھتے۔';
+
+  @override
+  String get profileHidden => 'یہ پروفائل صرف آپ دیکھ سکتے ہیں۔';
+
+  @override
+  String get profileOptedOut =>
+      'پرسنلائزیشن بند ہے، اس لیے کوئی پروفائل نہیں۔ آپ اسے اپنے موضوعات میں آن کر سکتے ہیں۔';
+
+  @override
+  String get profileTooEarly =>
+      'ابھی کافی سرگرمی نہیں۔ سیکھتے رہیں، یہ صفحہ بھر جائے گا۔';
+
+  @override
+  String profileBasedOn(int count) {
+    return 'پچھلے 90 دنوں کے $count اشاروں کی بنیاد پر۔';
+  }
+
+  @override
+  String get profileInterests => 'آپ کا رجحان';
+
+  @override
+  String get profileChosen => 'آپ نے یہ چنا';
+
+  @override
+  String get profileInferred => 'آپ کے دیکھنے سے اخذ کیا گیا';
+
+  @override
+  String get profileHow => 'آپ کیسے سیکھتے ہیں';
+
+  @override
+  String profileLength(String length) {
+    return 'آپ مختصر ریلز زیادہ مکمل کرتے ہیں: $length۔';
+  }
+
+  @override
+  String profileWhen(String daypart, String hour) {
+    return 'آپ عموماً $daypart میں، تقریباً $hour بجے سیکھتے ہیں۔';
+  }
+
+  @override
+  String get profileMastery => 'ہر موضوع کہاں کھڑا ہے';
+
+  @override
+  String get profileManage => 'جو فالو کرتے ہیں بدلیں، یا پرسنلائزیشن بند کریں';
+
+  @override
+  String get lengthUnder20 => '20 سیکنڈ سے کم';
+
+  @override
+  String get length20to35 => '20 سے 35 سیکنڈ';
+
+  @override
+  String get length35to50 => '35 سے 50 سیکنڈ';
+
+  @override
+  String get length50to70 => '50 سے 70 سیکنڈ';
+
+  @override
+  String get lengthOver70 => '70 سیکنڈ سے زیادہ';
+
+  @override
+  String get daypartMorning => 'صبح';
+
+  @override
+  String get daypartMidday => 'دوپہر';
+
+  @override
+  String get daypartAfternoon => 'سہ پہر';
+
+  @override
+  String get daypartEvening => 'شام';
+
+  @override
+  String get daypartNight => 'رات';
+
+  @override
+  String get masteryStarting => 'آغاز';
+
+  @override
+  String get masteryBuilding => 'بن رہا ہے';
+
+  @override
+  String get masterySolid => 'مضبوط';
+
+  @override
+  String get masteryStrong => 'بہت مضبوط';
+
+  @override
+  String get traitExplorer => 'آپ زیادہ تر موضوعات میں پھیلے رہتے ہیں۔';
+
+  @override
+  String get traitSpecialist => 'آپ زیادہ تر ایک موضوع میں رہتے ہیں۔';
+
+  @override
+  String get traitFinisher => 'آپ جو شروع کرتے ہیں زیادہ تر مکمل کرتے ہیں۔';
+
+  @override
+  String get traitSelective => 'جو ریل آپ کے لیے نہیں اسے جلد چھوڑ دیتے ہیں۔';
+
+  @override
+  String get traitCollector => 'آپ ریلز بعد کے لیے محفوظ کرتے ہیں۔';
+
+  @override
+  String get traitSharer => 'آپ ساتھیوں کو ریلز بھیجتے ہیں۔';
+
+  @override
+  String get traitRewatcher => 'آپ ریلز دوبارہ دیکھتے ہیں۔';
 }

@@ -80,11 +80,20 @@ class PracticeController extends StateNotifier<PracticeState> {
     await loadMore();
   }
 
+  /// Reels after which to ask "was this useful for your work?", each asked once.
+  final Set<String> _askUseful = {};
+
+  /// True once for a reel the engine marked for the question.
+  bool takeUsefulPrompt(String reelId) => _askUseful.remove(reelId);
+
   Future<void> loadMore() async {
     if (state.loading || state.ended) return;
     state = state.copyWith(loading: true, clearError: true);
     try {
       final batch = await _api.getNext(sessionId: state.sessionId);
+      for (final i in batch.items) {
+        if (i.askUseful && i.reel != null) _askUseful.add(i.reel!.id);
+      }
       final content = state.cards.where(
         (c) => c is! LoadingStackCard && c is! PracticeEndStackCard,
       );

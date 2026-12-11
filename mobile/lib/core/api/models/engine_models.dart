@@ -9,7 +9,9 @@ enum EngagementKind {
   skip('skip'),
   rewatch('rewatch'),
   notRelevant('not_relevant'),
-  moreLikeThis('more_like_this');
+  moreLikeThis('more_like_this'),
+  useful('useful'),
+  notUseful('not_useful');
 
   const EngagementKind(this.wire);
   final String wire;
@@ -127,6 +129,7 @@ class NextItem {
     this.reel,
     this.question,
     this.reviewNote,
+    this.askUseful = false,
   });
 
   factory NextItem.fromJson(Json j) => NextItem(
@@ -142,8 +145,11 @@ class NextItem {
             ? null
             : Question.fromJson(asJsonOrNull(j, 'question')!),
         reviewNote: asStringOrNull(j, 'review_note'),
+        askUseful: asBool(j, 'ask_useful'),
       );
 
+  /// Ask "was this useful for your work?" after this reel.
+  final bool askUseful;
   final String id;
   final int position;
   final PlanItemKind kind;
@@ -302,4 +308,106 @@ class Colleague {
   final String fullName;
   final String? jobTitle;
   final String? location;
+}
+
+/// One line of a learning profile: a topic and how strongly the person leans to it.
+class ProfileInterest {
+  const ProfileInterest({
+    required this.name,
+    required this.interest,
+    this.chosen,
+  });
+
+  factory ProfileInterest.fromJson(Json j) => ProfileInterest(
+        name: asString(j, 'name'),
+        interest: asInt(j, 'interest'),
+        chosen: asStringOrNull(j, 'chosen'),
+      );
+
+  final String name;
+  final int interest;
+
+  /// `follow` or `mute` when the person chose it; null when inferred.
+  final String? chosen;
+}
+
+class ProfileMastery {
+  const ProfileMastery({required this.name, required this.level});
+
+  factory ProfileMastery.fromJson(Json j) => ProfileMastery(
+        name: asString(j, 'name'),
+        level: asString(j, 'level'),
+      );
+
+  final String name;
+
+  /// `starting`, `building`, `solid` or `strong`.
+  final String level;
+}
+
+/// The person's own learning profile: exactly what their company's admins can
+/// open when the company has switched profiles on.
+class LearnerProfile {
+  const LearnerProfile({
+    required this.visibleToCompany,
+    required this.personalized,
+    required this.signals,
+    required this.confidence,
+    required this.level,
+    required this.interests,
+    required this.traits,
+    required this.mastery,
+    this.preferredLength,
+    this.preferredStyle,
+    this.daypart,
+    this.bestHour,
+  });
+
+  factory LearnerProfile.fromJson(Json j) {
+    final evidence = asJsonOrNull(j, 'evidence') ?? const <String, dynamic>{};
+    final engagement =
+        asJsonOrNull(j, 'engagement') ?? const <String, dynamic>{};
+    final rhythm = asJsonOrNull(j, 'rhythm') ?? const <String, dynamic>{};
+    final length = asJsonOrNull(j, 'length') ?? const <String, dynamic>{};
+    final style = asJsonOrNull(j, 'style') ?? const <String, dynamic>{};
+    final hour = rhythm['best_hour'];
+    return LearnerProfile(
+      visibleToCompany: asBool(j, 'visible_to_company'),
+      personalized: asBool(j, 'personalized', fallback: true),
+      signals:
+          evidence['signals'] is num ? (evidence['signals'] as num).toInt() : 0,
+      confidence: asStringOrNull(evidence, 'confidence') ?? 'none',
+      level: asStringOrNull(engagement, 'level') ?? 'new',
+      interests: asJsonList(j, 'interests')
+          .map(ProfileInterest.fromJson)
+          .toList(growable: false),
+      traits: [
+        for (final t in (j['traits'] as List<dynamic>? ?? const []))
+          if (t is String) t,
+      ],
+      mastery: asJsonList(j, 'mastery')
+          .map(ProfileMastery.fromJson)
+          .toList(growable: false),
+      preferredLength: asStringOrNull(length, 'preferred'),
+      preferredStyle: asStringOrNull(style, 'preferred'),
+      daypart: asStringOrNull(rhythm, 'daypart'),
+      bestHour: hour is num ? hour.toInt() : null,
+    );
+  }
+
+  final bool visibleToCompany;
+  final bool personalized;
+  final int signals;
+  final String confidence;
+  final String level;
+  final List<ProfileInterest> interests;
+  final List<String> traits;
+  final List<ProfileMastery> mastery;
+  final String? preferredLength;
+  final String? preferredStyle;
+  final String? daypart;
+  final int? bestHour;
+
+  /// Whether there is enough activity to describe anything yet.
+  bool get hasEvidence => personalized && confidence != 'none';
 }

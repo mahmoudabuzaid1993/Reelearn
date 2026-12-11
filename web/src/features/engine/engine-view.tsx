@@ -255,6 +255,7 @@ const UNITS: Partial<Record<NumberKey, string>> = {
   max_nudges_per_day: "perDay",
   batch_size: "items",
   review_every: "everyN",
+  survey_every: "everyN",
   max_same_topic_in_row: "inARow",
 };
 

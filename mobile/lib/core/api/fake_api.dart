@@ -563,6 +563,43 @@ class FakeApi implements ReelearnApi {
         return _interests;
       });
 
+  /// Set by tests: whether the company has switched individual profiles on.
+  bool profilesVisibleToCompany = false;
+
+  @override
+  Future<LearnerProfile> getMyProfile() => _run(() {
+        _requireUser();
+        final personalized = _interests.personalized;
+        return LearnerProfile(
+          visibleToCompany: profilesVisibleToCompany,
+          personalized: personalized,
+          signals: personalized ? 64 : 0,
+          confidence: personalized ? 'medium' : 'none',
+          level: 'steady',
+          interests: personalized
+              ? [
+                  for (final t
+                      in _interests.topics.where((t) => t.interest > 0))
+                    ProfileInterest(
+                      name: t.name,
+                      interest: t.interest,
+                      chosen: t.preference?.wire,
+                    ),
+                ]
+              : const [],
+          traits: personalized ? const ['finisher'] : const [],
+          mastery: personalized
+              ? [
+                  for (final t in _interests.topics.take(1))
+                    ProfileMastery(name: t.name, level: 'solid'),
+                ]
+              : const [],
+          preferredLength: personalized ? 'under_20s' : null,
+          daypart: personalized ? 'morning' : null,
+          bestHour: personalized ? 8 : null,
+        );
+      });
+
   @override
   Future<MyInterests> setTopicPreference(
     String topicId,

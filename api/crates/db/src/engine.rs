@@ -56,6 +56,9 @@ pub fn candidate_from(
         completed_before: row.completed_before,
         shared_by,
         role_fit: role_fit.get(&row.reel_id).copied(),
+        kind: row.kind.clone(),
+        similar: row.similar,
+        trending: row.trend,
     }
 }
 
@@ -133,8 +136,15 @@ pub async fn load(
     day: NaiveDate,
     scope: Scope<'_>,
     with_shares: bool,
+    session_id: Option<Uuid>,
 ) -> Result<RankInputs, DbError> {
-    let rows = repo::features(&mut *conn, user.id, day, scope).await?;
+    // "Also finished" is personalisation: off when the person switched it off.
+    let liked = if user.personalized && settings.weights.similar > 0.0 {
+        repo::recent_positives(&mut *conn, user.id, 20).await?
+    } else {
+        Vec::new()
+    };
+    let rows = repo::features(&mut *conn, user.id, day, scope, &liked).await?;
     let cohort: HashMap<Uuid, f32> = if settings.social_proof && user.personalized {
         repo::cohort_popularity(
             &mut *conn,
@@ -178,6 +188,16 @@ pub async fn load(
         // Keep only the person's explicit follow/mute choices and answer record.
         profile.topic_interest.clear();
         profile.tag_interest.clear();
+    } else {
+        if let (Some(sid), true) = (session_id, settings.weights.session > 0.0) {
+            let recent = repo::session_signals(&mut *conn, sid, 30).await?;
+            profile.session_topics = reelearn_domain::engine::rank::session_interest(&recent);
+        }
+        if settings.weights.format > 0.0 {
+            let (band_lift, kind_lift) = format_lifts(&mut *conn, user.id).await?;
+            profile.band_lift = band_lift;
+            profile.kind_lift = kind_lift;
+        }
     }
     let bands = bands(conn).await?;
     Ok(RankInputs {
@@ -185,6 +205,43 @@ pub async fn load(
         profile,
         bands,
     })
+}
+
+/// How much more often than their own average the person finishes each length band and style,
+/// over the last 90 days. `None` until they have started ten reels.
+pub async fn format_lifts(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<(Option<[f32; BAND_COUNT]>, HashMap<String, f32>), DbError> {
+    use reelearn_domain::engine::rank::personal_lift;
+    let rows = repo::format_counts(conn, user_id, 90).await?;
+    let n = |v: i64| u32::try_from(v.max(0)).unwrap_or(0);
+    let (starts, completions) = rows.iter().fold((0u32, 0u32), |(s, c), r| {
+        (s + n(r.starts), c + n(r.completions))
+    });
+    if starts < 10 {
+        return Ok((None, HashMap::new()));
+    }
+    let mut bands = [(0u32, 0u32); BAND_COUNT];
+    let mut kinds: HashMap<String, (u32, u32)> = HashMap::new();
+    for r in &rows {
+        if let Some(b) = usize::try_from(r.band).ok().and_then(|i| bands.get_mut(i)) {
+            b.0 += n(r.starts);
+            b.1 += n(r.completions);
+        }
+        let k = kinds.entry(r.kind.clone()).or_default();
+        k.0 += n(r.starts);
+        k.1 += n(r.completions);
+    }
+    let mut lift = [1.0; BAND_COUNT];
+    for (i, (s, c)) in bands.iter().enumerate() {
+        lift[i] = personal_lift(*s, *c, starts, completions);
+    }
+    let kind_lift = kinds
+        .into_iter()
+        .map(|(k, (s, c))| (k, personal_lift(s, c, starts, completions)))
+        .collect();
+    Ok((Some(lift), kind_lift))
 }
 
 /// Value-model scores for the daily plan's new-reel candidates.
@@ -199,7 +256,17 @@ pub async fn plan_scores(
         return Ok(HashMap::new());
     }
     let now = Utc::now();
-    let inputs = load(conn, user, settings, now, day, Scope::Ids(reel_ids), false).await?;
+    let inputs = load(
+        conn,
+        user,
+        settings,
+        now,
+        day,
+        Scope::Ids(reel_ids),
+        false,
+        None,
+    )
+    .await?;
     // Scoring only: no exploration draw, so the seed is irrelevant here.
     let ctx = inputs.context(settings, now, day, [user.id.as_u128(), 0, 0]);
     Ok(inputs

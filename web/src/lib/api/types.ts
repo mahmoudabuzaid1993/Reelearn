@@ -59,3 +59,7 @@ export type AiUsage = Schemas["AiUsage"];
 export type AiPlan = Schemas["AiPlan"];
 export type PlatformIntegration = Schemas["PlatformIntegration"];
 export type TenantAi = Schemas["TenantAi"];
+export type LearnerProfile = Schemas["LearnerProfile"];
+export type ProfileOverview = Schemas["ProfileOverview"];
+export type ProfilePreference = Schemas["ProfilePreference"];
+export type EngagementLevel = Schemas["EngagementLevel"];

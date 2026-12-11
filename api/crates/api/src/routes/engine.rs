@@ -3,14 +3,17 @@
 //! Learner: `GET /me/next` (practice batches), `POST /me/events` (signals),
 //! `POST /me/sessions/{id}/end`, `GET|PUT /me/topics` (the person's own follow/mute),
 //! `GET /me/colleagues`, `POST /me/shares`.
-//! Admin: `GET|PUT /admin/engine` (intensity and weights), `GET /admin/engine/insights`.
+//! `GET /me/profile` (the person's own learning profile, exactly what the company can open).
+//! Admin: `GET|PUT /admin/engine` (intensity and weights), `GET /admin/engine/insights`,
+//! `GET /admin/profiles` (how regularly the company learns, and the people list when profiles
+//! are on), `GET /admin/profiles/{user_id}`, `PUT /admin/profiles/settings` (the switch).
 
 use crate::auth::AuthUser;
 use crate::dto::*;
 use crate::error::ApiError;
 use crate::routes::learn::{idempotent, parse_body};
 use crate::routes::{range_window, record_audit, Json, Path, Query};
-use crate::services::{engine, learn};
+use crate::services::{engine, learn, profiles};
 use crate::state::AppState;
 use axum::body::Bytes;
 use axum::extract::State;
@@ -34,12 +37,16 @@ pub fn routes() -> Router<AppState> {
         .route("/me/personalization", put(set_personalization))
         .route("/me/colleagues", get(colleagues))
         .route("/me/shares", post(share))
+        .route("/me/profile", get(my_profile))
 }
 
 pub fn admin_routes() -> Router<AppState> {
     Router::new()
         .route("/admin/engine", get(get_engine).put(put_engine))
         .route("/admin/engine/insights", get(insights))
+        .route("/admin/profiles", get(profile_overview))
+        .route("/admin/profiles/settings", put(put_profile_settings))
+        .route("/admin/profiles/{user_id}", get(profile_detail))
 }
 
 #[derive(Deserialize)]
@@ -228,6 +235,143 @@ async fn insights(
     let (from, _, label) = range_window(q.range.as_deref(), today);
     let since = engine::local_day_start(&t.timezone, from);
     let out = engine::insights(&mut tx, &settings.engine, &t.timezone, since, label).await?;
+    tx.commit().await?;
+    Ok(Json(out))
+}
+
+// ---------------------------------------------------------------- learning profiles
+
+/// The person's own learning profile: the same one their company's admins can open when the
+/// company has switched profiles on (`visible_to_company`).
+async fn my_profile(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<profiles::LearnerProfile>, ApiError> {
+    let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
+    let ctx = learn::load_ctx(&mut tx, auth.user_id).await?;
+    let out = profiles::build(
+        &mut tx,
+        &ctx.settings,
+        &ctx.tenant.timezone,
+        ctx.today,
+        &ctx.user,
+        chrono::Utc::now(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(out))
+}
+
+async fn profile_overview(
+    State(state): State<AppState>,
+    auth: AuthUser,
+) -> Result<Json<profiles::ProfileOverview>, ApiError> {
+    let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
+    let t = tenants::get(tx.conn(), auth.tenant_id).await?;
+    let settings = TenantSettings::from_json(&t.settings);
+    let today = local_today(&t.timezone, chrono::Utc::now());
+    let out = profiles::overview(&mut tx, &settings, &t.timezone, today).await?;
+    tx.commit().await?;
+    Ok(Json(out))
+}
+
+async fn profile_detail(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(user_id): Path<Uuid>,
+) -> Result<Json<profiles::LearnerProfile>, ApiError> {
+    let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
+    let t = tenants::get(tx.conn(), auth.tenant_id).await?;
+    let settings = TenantSettings::from_json(&t.settings);
+    if !settings.profiles.enabled {
+        return Err(ApiError::Forbidden(
+            "individual learning profiles are switched off for this company".into(),
+        ));
+    }
+    let user = reelearn_db::repos::users::find(tx.conn(), user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("no such person".into()))?;
+    let today = local_today(&t.timezone, chrono::Utc::now());
+    let out = profiles::build(
+        &mut tx,
+        &settings,
+        &t.timezone,
+        today,
+        &user,
+        chrono::Utc::now(),
+    )
+    .await?;
+    // Every look at someone's profile is on the record.
+    record_audit(
+        &mut tx,
+        auth.user_id,
+        "profile.view",
+        "user",
+        Some(user.id),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct ProfileSettingsBody {
+    enabled: bool,
+    /// Must be true to switch profiles on: the admin confirms employees have been told.
+    #[serde(default)]
+    employees_informed: bool,
+}
+
+async fn put_profile_settings(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<ProfileSettingsBody>,
+) -> Result<Json<profiles::ProfileOverview>, ApiError> {
+    let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
+    let t = tenants::get(tx.conn(), auth.tenant_id).await?;
+    let mut settings = TenantSettings::from_json(&t.settings);
+    let before = settings.profiles.enabled;
+    if body.enabled && !before && !body.employees_informed {
+        return Err(ApiError::field(
+            "employees_informed",
+            "confirm that employees have been told before switching profiles on",
+        ));
+    }
+    if body.enabled != before {
+        settings.profiles = reelearn_db::settings::ProfileSettings {
+            enabled: body.enabled,
+            enabled_at: body.enabled.then(chrono::Utc::now),
+            enabled_by: body.enabled.then_some(auth.user_id),
+        };
+        tenants::update(
+            tx.conn(),
+            auth.tenant_id,
+            tenants::TenantPatch {
+                name: None,
+                languages: None,
+                default_language: None,
+                timezone: None,
+                settings: Some(settings.to_json()),
+                logo_key: None,
+            },
+        )
+        .await?;
+        record_audit(
+            &mut tx,
+            auth.user_id,
+            "profiles.update",
+            "tenant",
+            Some(auth.tenant_id),
+            Some(serde_json::json!({
+                "before": { "enabled": before },
+                "after": { "enabled": body.enabled, "employees_informed": body.employees_informed }
+            })),
+        )
+        .await?;
+    }
+    let today = local_today(&t.timezone, chrono::Utc::now());
+    let out = profiles::overview(&mut tx, &settings, &t.timezone, today).await?;
     tx.commit().await?;
     Ok(Json(out))
 }

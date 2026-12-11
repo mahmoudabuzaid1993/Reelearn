@@ -34,3 +34,5 @@ mobile/**/*.freezed.dart
 .idea/
 .vscode/
 .claude/launch.json
+research_notes/
+reports/

@@ -235,6 +235,13 @@ class HttpApi implements ReelearnApi {
       );
 
   @override
+  Future<LearnerProfile> getMyProfile() => _call(
+        () async => LearnerProfile.fromJson(
+          _json(await _dio.get<dynamic>('/me/profile')),
+        ),
+      );
+
+  @override
   Future<MyInterests> setTopicPreference(
     String topicId,
     TopicPreference? preference,

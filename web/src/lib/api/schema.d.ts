@@ -812,7 +812,7 @@ export interface paths {
                             /** Format: uuid */
                             reel_id: string;
                             /** @enum {string} */
-                            kind: "start" | "skip" | "rewatch" | "not_relevant" | "more_like_this";
+                            kind: "start" | "skip" | "rewatch" | "not_relevant" | "more_like_this" | "useful" | "not_useful";
                             watched_ms?: number | null;
                             position?: number | null;
                         }[];
@@ -1028,6 +1028,42 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Colleague"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's own learning profile, exactly what their company's admins can open when profiles are on */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LearnerProfile"];
                     };
                 };
             };
@@ -3636,6 +3672,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How regularly the company learns, and the people list when individual profiles are switched on */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Overview */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProfileOverview"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/profiles/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch individual learning profiles on or off (switching on needs employees_informed) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        /** @description Must be true to switch profiles on */
+                        employees_informed?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Overview after the change */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProfileOverview"];
+                    };
+                };
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/profiles/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One person's learning profile (admins only, profiles on; every view is in the audit log) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    user_id: components["parameters"]["UserId"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profile */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LearnerProfile"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/engine/insights": {
         parameters: {
             query?: never;
@@ -3803,6 +3960,14 @@ export interface components {
             skip_penalty?: number;
             not_relevant_penalty?: number;
             repeat_penalty?: number;
+            /** @description What the person did in the last few reels of this session */
+            session?: number;
+            /** @description People who finished this also finished that */
+            similar?: number;
+            /** @description How well the reel's length and style suit what this person finishes */
+            format?: number;
+            /** @description Reels colleagues are finishing more than usual in the last day */
+            trending?: number;
         };
         EngineSettings: {
             /** @enum {string} */
@@ -3811,6 +3976,8 @@ export interface components {
             exploration_rate: number;
             interest_half_life_days: number;
             max_same_topic_in_row: number;
+            /** @description Each reel of a topic already in the batch multiplies the next one's score by this; 1 = off */
+            topic_fatigue: number;
             review_every: number;
             target_correct_rate: number;
             open_catalog: boolean;
@@ -3827,6 +3994,10 @@ export interface components {
             max_nudges_per_day: number;
             /** @description 0 = never */
             reengage_after_hours: number;
+            /** @description Time reminders for each person's usual learning hour */
+            smart_send_time: boolean;
+            /** @description Ask 'was this useful for your work?' after about one reel in this many; 0 = never */
+            survey_every: number;
             autoplay_next: boolean;
             batch_size: number;
         };
@@ -3844,6 +4015,122 @@ export interface components {
                 [key: string]: components["schemas"]["EngineSettings"];
             };
         };
+        /** @enum {string} */
+        EngagementLevel: "new" | "champion" | "steady" | "occasional" | "slipping" | "inactive";
+        /** @enum {string} */
+        ProfileConfidence: "none" | "low" | "medium" | "high";
+        /** @description What the person finishes more often than their own average */
+        ProfilePreference: {
+            preferred?: string | null;
+            buckets: {
+                key: string;
+                starts: number;
+                share: number;
+                completion_rate: number;
+                /** @description Completion rate over the person's own average; 1 = no different */
+                lift: number;
+            }[];
+        };
+        /** @description Aggregates and bands only. No individual answers, no timeline. Not a performance rating. */
+        LearnerProfile: {
+            person: {
+                /** Format: uuid */
+                id: string;
+                full_name: string;
+                job_title?: string | null;
+                location?: string | null;
+            };
+            visible_to_company: boolean;
+            /** @description False when the person switched personalisation off; the rest is then empty */
+            personalized: boolean;
+            evidence: {
+                signals: number;
+                confidence: components["schemas"]["ProfileConfidence"];
+                window_days: number;
+            };
+            engagement: {
+                level: components["schemas"]["EngagementLevel"];
+                /** @enum {string} */
+                drop_off_risk: "low" | "medium" | "high";
+                active_days_28: number;
+                sessions_28: number;
+                minutes_28: number;
+                streak_current: number;
+                /** Format: date */
+                last_active_on?: string | null;
+            };
+            interests: {
+                /** Format: uuid */
+                topic_id: string;
+                name: string;
+                interest: number;
+                /**
+                 * @description Set when the person chose it; otherwise inferred
+                 * @enum {string|null}
+                 */
+                chosen?: "follow" | "mute" | null;
+            }[];
+            tags: {
+                tag: string;
+                interest: number;
+            }[];
+            length: components["schemas"]["ProfilePreference"];
+            style: components["schemas"]["ProfilePreference"];
+            rhythm: {
+                /** @enum {string|null} */
+                daypart?: "morning" | "midday" | "afternoon" | "evening" | "night" | null;
+                best_hour?: number | null;
+                /** @description Share of activity per weekday, Monday first */
+                weekdays: number[];
+                /** @description Share of activity per local hour */
+                hours: number[];
+            };
+            traits: ("explorer" | "specialist" | "finisher" | "selective" | "collector" | "sharer" | "rewatcher")[];
+            mastery: {
+                /** Format: uuid */
+                topic_id: string;
+                name: string;
+                /** @enum {string} */
+                level: "starting" | "building" | "solid" | "strong";
+                /** Format: date */
+                next_review_on?: string | null;
+            }[];
+            suggestions: {
+                /** Format: uuid */
+                reel_id: string;
+                title: string;
+                topic: string;
+                reason: string;
+            }[];
+        };
+        ProfileOverview: {
+            enabled: boolean;
+            /** Format: date-time */
+            enabled_at?: string | null;
+            learners: number;
+            levels: {
+                level: components["schemas"]["EngagementLevel"];
+                /** @description Null when fewer than three people are at this level */
+                people?: number | null;
+            }[];
+            /** @description Empty unless individual profiles are switched on */
+            people: {
+                /** Format: uuid */
+                user_id: string;
+                full_name: string;
+                job_title?: string | null;
+                location?: string | null;
+                level: components["schemas"]["EngagementLevel"];
+                /** @enum {string} */
+                drop_off_risk: "low" | "medium" | "high";
+                active_days_28: number;
+                /** Format: date */
+                last_active_on?: string | null;
+                top_interest?: string | null;
+                confidence: components["schemas"]["ProfileConfidence"];
+                personalized: boolean;
+            }[];
+        };
         PracticeBudget: {
             open: boolean;
             /** @enum {string|null} */
@@ -3859,12 +4146,14 @@ export interface components {
             /** @enum {string} */
             kind: "reel" | "question_only";
             /** @enum {string} */
-            reason: "shared" | "mandatory" | "followed" | "interest" | "popular" | "new" | "explore" | "assigned" | "catalog" | "review";
+            reason: "shared" | "mandatory" | "followed" | "interest" | "similar" | "trending" | "popular" | "new" | "explore" | "assigned" | "catalog" | "review";
             /** @description Topic name, colleague's first name or cohort */
             reason_detail?: string | null;
             reel?: components["schemas"]["ReelPlayable"] | null;
             question?: components["schemas"]["Question"] | null;
             review_note?: string | null;
+            /** @description Ask 'was this useful for your work?' after this reel; answer with a useful or not_useful event */
+            ask_useful?: boolean;
         };
         NextBatch: {
             /** Format: uuid */

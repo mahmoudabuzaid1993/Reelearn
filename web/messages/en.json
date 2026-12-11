@@ -40,7 +40,8 @@
     "engine": "Learning engine",
     "settings": "Settings",
     "audit": "Audit",
-    "platform": "Platform"
+    "platform": "Platform",
+    "profiles": "Learner profiles"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -982,6 +983,22 @@
       "repeat_penalty": {
         "label": "Already finished",
         "hint": "Seen before."
+      },
+      "session": {
+        "label": "This session",
+        "hint": "What they just finished, saved or skipped shapes the next reels."
+      },
+      "similar": {
+        "label": "Also finished",
+        "hint": "People who finished the reels they finished also finished this one."
+      },
+      "format": {
+        "label": "Length and style fit",
+        "hint": "Reels of the length and style this person finishes most."
+      },
+      "trending": {
+        "label": "Trending today",
+        "hint": "Reels colleagues are finishing more than usual in the last day."
       }
     },
     "groups": {
@@ -1070,6 +1087,18 @@
       "reengage_after_hours": {
         "label": "Remind after",
         "hint": "Hours away before a reminder."
+      },
+      "topic_fatigue": {
+        "label": "Repeat-topic discount",
+        "hint": "Each reel of a topic already in the batch counts this much of the next one. 100% switches it off."
+      },
+      "survey_every": {
+        "label": "Ask \"was this useful?\"",
+        "hint": "After about one reel in this many. The answer tunes what each person sees."
+      },
+      "smart_send_time": {
+        "label": "Remind at each person's usual time",
+        "hint": "Once the engine knows when someone usually learns, reminders go out around then."
       }
     },
     "zero": {
@@ -1337,5 +1366,186 @@
       }
     },
     "forbidden": "This page is for the people who run Reelearn."
+  },
+  "profiles": {
+    "title": "Learner profiles",
+    "subtitle": "How each person likes to learn, so you can plan content that fits them. Not a performance record.",
+    "switch": {
+      "title": "Individual profiles",
+      "on": "On",
+      "off": "Off",
+      "onSince": "On since {date}. Every profile you open is recorded in the audit log.",
+      "offHint": "Off. You see how regularly the company learns, without names.",
+      "turnOn": "Switch on",
+      "turnOff": "Switch off",
+      "turnedOff": "Individual profiles switched off",
+      "rules": {
+        "purpose": "For planning content and timing. Not for appraisals, pay, discipline or assigning work.",
+        "same": "Each person sees the same profile in the app, and that the company can see it.",
+        "noAnswers": "Never shows which answers someone gave, or a timeline of what they did.",
+        "optOut": "Anyone who turns personalisation off in the app has no profile.",
+        "audit": "Admins only. Every profile opened is in the audit log."
+      }
+    },
+    "enable": {
+      "title": "Switch on individual profiles",
+      "description": "Admins will be able to open each person's learning profile.",
+      "informed": "We have told employees that admins can see their learning profile, and how to turn personalisation off.",
+      "purpose": "We will use profiles to plan learning content and timing only, not for appraisals, pay, discipline or assigning work.",
+      "legal": "You are responsible for the legal basis and the notice to employees. In Saudi Arabia this normally means a documented legitimate-interest assessment under the PDPL; in the UAE and Qatar, consent. Ask your legal adviser.",
+      "confirm": "Switch on",
+      "done": "Individual profiles switched on"
+    },
+    "levels": {
+      "title": "How regularly people learn",
+      "hint": "{n} learners, by activity over the last four weeks.",
+      "few": "Under 3"
+    },
+    "level": {
+      "champion": {
+        "label": "Champion",
+        "hint": "Learns most working days."
+      },
+      "steady": {
+        "label": "Steady",
+        "hint": "Learns every week."
+      },
+      "occasional": {
+        "label": "Occasional",
+        "hint": "Learns now and then."
+      },
+      "slipping": {
+        "label": "Slipping",
+        "hint": "Was regular, has gone quiet."
+      },
+      "inactive": {
+        "label": "Inactive",
+        "hint": "Nothing for four weeks."
+      },
+      "new": {
+        "label": "New",
+        "hint": "Joined in the last two weeks."
+      }
+    },
+    "risk": {
+      "low": "Likely to keep going",
+      "medium": "May drop off",
+      "high": "Likely to drop off"
+    },
+    "confidence": {
+      "none": "none",
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "people": {
+      "title": "People",
+      "hint": "Open a profile to see what someone engages with and when.",
+      "search": "Search",
+      "filter": "Show",
+      "all": "Everyone",
+      "atRisk": "Likely to drop off",
+      "name": "Person",
+      "level": "Learning rhythm",
+      "topInterest": "Top interest",
+      "activeDays": "Active days (28)",
+      "open": "Open profile",
+      "empty": "Nobody matches.",
+      "notYet": "Not enough activity yet",
+      "optedOut": "Personalisation off"
+    },
+    "detail": {
+      "loading": "Learning profile",
+      "close": "Close",
+      "purpose": "For planning content and timing. Not for appraisals, pay, discipline or assigning work. This person sees the same profile in the app.",
+      "engagement": "Learning rhythm",
+      "activity": "{days} active days and {minutes} minutes in the last 28 days · {streak}-day streak",
+      "optedOut": "This person turned personalisation off, so there is no profile to show.",
+      "tooEarly": "Too early to say: only {n} signals so far.",
+      "evidence": "Based on {n} signals over the last {days} days. Confidence: {confidence}.",
+      "interests": "Interests",
+      "inferred": "Inferred",
+      "chosen": {
+        "follow": "Chose to follow",
+        "mute": "Chose to mute"
+      },
+      "length": "Reel length",
+      "style": "Reel style",
+      "preferred": "Finishes most",
+      "finishes": "finishes {pct}% of {n}",
+      "notEnough": "Not enough activity yet.",
+      "rhythm": "When they learn",
+      "rhythmLine": "Mostly in the {daypart}; best reached around {hour}.",
+      "busiestDay": "Busiest day: {day}.",
+      "traits": "How they use the app",
+      "mastery": "Where each topic stands",
+      "suggestions": "What the engine would show next"
+    },
+    "length": {
+      "under_20s": "Under 20 seconds",
+      "20_35s": "20 to 35 seconds",
+      "35_50s": "35 to 50 seconds",
+      "50_70s": "50 to 70 seconds",
+      "over_70s": "Over 70 seconds"
+    },
+    "style": {
+      "ai_avatar": "Presenter",
+      "motion": "Motion scenes",
+      "broll": "B-roll with voice",
+      "podcast_cut": "Podcast cut",
+      "sme_recorded": "Expert recording"
+    },
+    "daypart": {
+      "morning": "morning",
+      "midday": "middle of the day",
+      "afternoon": "afternoon",
+      "evening": "evening",
+      "night": "night"
+    },
+    "weekday": {
+      "0": "Monday",
+      "1": "Tuesday",
+      "2": "Wednesday",
+      "3": "Thursday",
+      "4": "Friday",
+      "5": "Saturday",
+      "6": "Sunday"
+    },
+    "trait": {
+      "explorer": {
+        "label": "Explorer.",
+        "hint": "Spreads across most topics."
+      },
+      "specialist": {
+        "label": "Specialist.",
+        "hint": "Stays mostly in one topic."
+      },
+      "finisher": {
+        "label": "Finisher.",
+        "hint": "Finishes most reels they start."
+      },
+      "selective": {
+        "label": "Selective.",
+        "hint": "Skips quickly when a reel is not for them."
+      },
+      "collector": {
+        "label": "Collector.",
+        "hint": "Saves reels to come back to."
+      },
+      "sharer": {
+        "label": "Sharer.",
+        "hint": "Sends reels to colleagues."
+      },
+      "rewatcher": {
+        "label": "Rewatcher.",
+        "hint": "Watches reels again."
+      }
+    },
+    "mastery": {
+      "starting": "Starting",
+      "building": "Building",
+      "solid": "Solid",
+      "strong": "Strong"
+    }
   }
 }

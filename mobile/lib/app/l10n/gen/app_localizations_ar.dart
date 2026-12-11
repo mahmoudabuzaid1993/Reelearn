@@ -788,4 +788,142 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get topicsMuteRequired => 'لا يمكن كتم المواضيع الإلزامية.';
+
+  @override
+  String get reasonSimilar => 'أعجب من أنهوا ما أنهيتَه';
+
+  @override
+  String get reasonTrending => 'زملاؤك يتعلّمون هذا اليوم';
+
+  @override
+  String get usefulQuestion => 'هل كان هذا الريل مفيدًا لعملك؟';
+
+  @override
+  String get usefulYes => 'نعم';
+
+  @override
+  String get usefulNo => 'ليس كثيرًا';
+
+  @override
+  String get usefulThanks => 'شكرًا. هذا يحدّد ما تراه تاليًا.';
+
+  @override
+  String get profileOpen => 'ملف تعلّمك';
+
+  @override
+  String get profileOpenHint => 'ما عرفه التطبيق عن طريقتك المفضلة في التعلّم';
+
+  @override
+  String get profileTitle => 'ملف تعلّمك';
+
+  @override
+  String get profileVisible =>
+      'يستطيع مشرفو شركتك رؤية هذا الملف. يستخدمونه لتخطيط المحتوى، لا للحكم على عملك. ولا يرون إجاباتك أبدًا.';
+
+  @override
+  String get profileHidden => 'أنت وحدك ترى هذا الملف.';
+
+  @override
+  String get profileOptedOut =>
+      'التخصيص متوقف، فلا يوجد ملف. يمكنك تشغيله من مواضيعك.';
+
+  @override
+  String get profileTooEarly =>
+      'النشاط غير كافٍ بعد. واصل التعلّم وستمتلئ هذه الصفحة.';
+
+  @override
+  String profileBasedOn(int count) {
+    return 'بناءً على $count إشارة خلال آخر 90 يومًا.';
+  }
+
+  @override
+  String get profileInterests => 'ما تميل إليه';
+
+  @override
+  String get profileChosen => 'اخترتَ هذا';
+
+  @override
+  String get profileInferred => 'مستنتَج مما تشاهده';
+
+  @override
+  String get profileHow => 'كيف تتعلّم';
+
+  @override
+  String profileLength(String length) {
+    return 'تُكمل الريلات القصيرة أكثر: $length.';
+  }
+
+  @override
+  String profileWhen(String daypart, String hour) {
+    return 'تتعلّم عادةً في $daypart، نحو $hour.';
+  }
+
+  @override
+  String get profileMastery => 'أين يقف كل موضوع';
+
+  @override
+  String get profileManage => 'غيّر ما تتابعه أو أوقف التخصيص';
+
+  @override
+  String get lengthUnder20 => 'أقل من 20 ثانية';
+
+  @override
+  String get length20to35 => '20 إلى 35 ثانية';
+
+  @override
+  String get length35to50 => '35 إلى 50 ثانية';
+
+  @override
+  String get length50to70 => '50 إلى 70 ثانية';
+
+  @override
+  String get lengthOver70 => 'أكثر من 70 ثانية';
+
+  @override
+  String get daypartMorning => 'الصباح';
+
+  @override
+  String get daypartMidday => 'منتصف النهار';
+
+  @override
+  String get daypartAfternoon => 'بعد الظهر';
+
+  @override
+  String get daypartEvening => 'المساء';
+
+  @override
+  String get daypartNight => 'الليل';
+
+  @override
+  String get masteryStarting => 'في البداية';
+
+  @override
+  String get masteryBuilding => 'يتكوّن';
+
+  @override
+  String get masterySolid => 'متين';
+
+  @override
+  String get masteryStrong => 'قوي';
+
+  @override
+  String get traitExplorer => 'تتوزّع على معظم المواضيع.';
+
+  @override
+  String get traitSpecialist => 'تبقى غالبًا في موضوع واحد.';
+
+  @override
+  String get traitFinisher => 'تُكمل معظم ما تبدؤه.';
+
+  @override
+  String get traitSelective => 'تتخطّى سريعًا ما لا يناسبك.';
+
+  @override
+  String get traitCollector => 'تحفظ الريلات للعودة إليها.';
+
+  @override
+  String get traitSharer => 'ترسل الريلات إلى زملائك.';
+
+  @override
+  String get traitRewatcher => 'تشاهد الريلات مرة أخرى.';
 }

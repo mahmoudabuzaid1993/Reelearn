@@ -23,12 +23,14 @@ use uuid::Uuid;
 
 /// Signals the phone may send through `/me/events`. Completions arrive with `/me/watch`,
 /// saves and shares through their own endpoints, impressions are written by the ranker.
-pub const CLIENT_KINDS: [EngagementKind; 5] = [
+pub const CLIENT_KINDS: [EngagementKind; 7] = [
     EngagementKind::Start,
     EngagementKind::Skip,
     EngagementKind::Rewatch,
     EngagementKind::NotRelevant,
     EngagementKind::MoreLikeThis,
+    EngagementKind::Useful,
+    EngagementKind::NotUseful,
 ];
 pub const MAX_EVENTS_PER_BATCH: usize = 50;
 pub const MAX_ACTIVE_MS_PER_BATCH: i64 = 180_000;
@@ -307,6 +309,7 @@ pub async fn next(
             cooldown_days: loader::PRACTICE_COOLDOWN_DAYS,
         },
         es.peer_sharing,
+        Some(session.id),
     )
     .await?;
     let want = usize::from(limit.unwrap_or(es.batch_size).clamp(1, 20));
@@ -394,6 +397,10 @@ pub async fn next(
             reel: Some(view),
             question: None,
             review_note: None,
+            // About one reel in `survey_every` asks "was this useful for your work?".
+            ask_useful: es.survey_every > 0
+                && ctx.user.personalized
+                && (position + 1) % i32::from(es.survey_every) == 0,
         });
         position += 1;
         if es.review_every > 0 && (i + 1) % usize::from(es.review_every) == 0 {
@@ -408,6 +415,7 @@ pub async fn next(
                         reel: None,
                         question: Some(views::question(&q, false)),
                         review_note: Some(recall::review_note(&MemoryState::from(m))),
+                        ask_useful: false,
                     });
                     position += 1;
                 }

@@ -34,6 +34,18 @@ pub struct TenantSettings {
     pub engine: EngineSettings,
     /// Which AI provider writes and whether TypeSafe Jev checks drafts and matches roles.
     pub ai: AiRouting,
+    /// Whether admins may open individual learning profiles.
+    pub profiles: ProfileSettings,
+}
+
+/// Individual learning profiles are off until an admin switches them on and confirms that
+/// employees have been told. Who did that, and when, is kept with the setting.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ProfileSettings {
+    pub enabled: bool,
+    pub enabled_at: Option<DateTime<Utc>>,
+    pub enabled_by: Option<uuid::Uuid>,
 }
 
 impl Default for TenantSettings {
@@ -61,6 +73,7 @@ impl Default for TenantSettings {
             delivery_hour: 8,
             engine: EngineSettings::default(),
             ai: AiRouting::default(),
+            profiles: ProfileSettings::default(),
         }
     }
 }

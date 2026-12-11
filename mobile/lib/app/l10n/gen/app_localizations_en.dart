@@ -794,4 +794,145 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get topicsMuteRequired => 'Required topics can\'t be muted.';
+
+  @override
+  String get reasonSimilar =>
+      'People who finished what you finished liked this';
+
+  @override
+  String get reasonTrending => 'Colleagues are learning this today';
+
+  @override
+  String get usefulQuestion => 'Was that reel useful for your work?';
+
+  @override
+  String get usefulYes => 'Yes';
+
+  @override
+  String get usefulNo => 'Not really';
+
+  @override
+  String get usefulThanks => 'Thanks. That shapes what you see next.';
+
+  @override
+  String get profileOpen => 'Your learning profile';
+
+  @override
+  String get profileOpenHint =>
+      'What the app has learnt about how you like to learn';
+
+  @override
+  String get profileTitle => 'Your learning profile';
+
+  @override
+  String get profileVisible =>
+      'Your company\'s admins can see this profile. They use it to plan content, not to judge your work. They never see your answers.';
+
+  @override
+  String get profileHidden => 'Only you can see this profile.';
+
+  @override
+  String get profileOptedOut =>
+      'Personalisation is off, so there is no profile. You can turn it on in Your topics.';
+
+  @override
+  String get profileTooEarly =>
+      'Not enough activity yet. Keep learning and this page fills in.';
+
+  @override
+  String profileBasedOn(int count) {
+    return 'Based on $count signals from the last 90 days.';
+  }
+
+  @override
+  String get profileInterests => 'What you lean toward';
+
+  @override
+  String get profileChosen => 'You chose this';
+
+  @override
+  String get profileInferred => 'Worked out from what you watch';
+
+  @override
+  String get profileHow => 'How you learn';
+
+  @override
+  String profileLength(String length) {
+    return 'You finish short reels most often: $length.';
+  }
+
+  @override
+  String profileWhen(String daypart, String hour) {
+    return 'You usually learn in the $daypart, around $hour.';
+  }
+
+  @override
+  String get profileMastery => 'Where each topic stands';
+
+  @override
+  String get profileManage =>
+      'Change what you follow, or turn personalisation off';
+
+  @override
+  String get lengthUnder20 => 'under 20 seconds';
+
+  @override
+  String get length20to35 => '20 to 35 seconds';
+
+  @override
+  String get length35to50 => '35 to 50 seconds';
+
+  @override
+  String get length50to70 => '50 to 70 seconds';
+
+  @override
+  String get lengthOver70 => 'over 70 seconds';
+
+  @override
+  String get daypartMorning => 'morning';
+
+  @override
+  String get daypartMidday => 'middle of the day';
+
+  @override
+  String get daypartAfternoon => 'afternoon';
+
+  @override
+  String get daypartEvening => 'evening';
+
+  @override
+  String get daypartNight => 'night';
+
+  @override
+  String get masteryStarting => 'Starting';
+
+  @override
+  String get masteryBuilding => 'Building';
+
+  @override
+  String get masterySolid => 'Solid';
+
+  @override
+  String get masteryStrong => 'Strong';
+
+  @override
+  String get traitExplorer => 'You spread across most topics.';
+
+  @override
+  String get traitSpecialist => 'You stay mostly in one topic.';
+
+  @override
+  String get traitFinisher => 'You finish most reels you start.';
+
+  @override
+  String get traitSelective => 'You skip quickly when a reel is not for you.';
+
+  @override
+  String get traitCollector => 'You save reels to come back to.';
+
+  @override
+  String get traitSharer => 'You send reels to colleagues.';
+
+  @override
+  String get traitRewatcher => 'You watch reels again.';
 }

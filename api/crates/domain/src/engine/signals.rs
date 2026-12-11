@@ -68,6 +68,9 @@ pub fn interest_delta(kind: EngagementKind) -> f32 {
         EngagementKind::Share => 3.0,
         EngagementKind::NotRelevant => -4.0,
         EngagementKind::MoreLikeThis => 3.0,
+        // The person's answer to "was this useful for your work?".
+        EngagementKind::Useful => 2.0,
+        EngagementKind::NotUseful => -2.0,
     }
 }
 

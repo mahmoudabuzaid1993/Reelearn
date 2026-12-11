@@ -66,6 +66,18 @@ pub struct Weights {
     pub not_relevant_penalty: f32,
     /// Subtracted: the person already finished this reel.
     pub repeat_penalty: f32,
+    /// What the person did in the last few reels of this session (Kuaishou's real-time re-rank).
+    #[serde(default)]
+    pub session: f32,
+    /// "People who finished this also finished that" (item-to-item co-completion).
+    #[serde(default)]
+    pub similar: f32,
+    /// How well the reel's length and style suit what this person finishes.
+    #[serde(default)]
+    pub format: f32,
+    /// Reels colleagues are finishing more than usual in the last day.
+    #[serde(default)]
+    pub trending: f32,
 }
 
 impl Default for Weights {
@@ -86,7 +98,7 @@ impl Weights {
         }
     }
 
-    fn named(&self) -> [(&'static str, f32); 11] {
+    fn named(&self) -> [(&'static str, f32); 15] {
         [
             ("completion", self.completion),
             ("learning", self.learning),
@@ -99,6 +111,10 @@ impl Weights {
             ("skip_penalty", self.skip_penalty),
             ("not_relevant_penalty", self.not_relevant_penalty),
             ("repeat_penalty", self.repeat_penalty),
+            ("session", self.session),
+            ("similar", self.similar),
+            ("format", self.format),
+            ("trending", self.trending),
         ]
     }
 }
@@ -114,6 +130,9 @@ pub struct EngineSettings {
     pub interest_half_life_days: f32,
     /// Longest run of reels from one topic (1 to 5).
     pub max_same_topic_in_row: u8,
+    /// Each reel of a topic already in the batch multiplies the next one's score by this
+    /// (0.5 to 1; 1 switches the discount off).
+    pub topic_fatigue: f32,
     /// Interleave a review question every N reels in practice (0 = never, up to 10).
     pub review_every: u8,
     /// The answer rate the engine aims for when choosing questions (0.5 to 0.95).
@@ -138,6 +157,10 @@ pub struct EngineSettings {
     pub max_nudges_per_day: u8,
     /// Send a reminder after this many hours away (0 = never, up to 72).
     pub reengage_after_hours: u16,
+    /// Time reminders for each person's usual learning hour once the engine knows it.
+    pub smart_send_time: bool,
+    /// Ask "was this useful for your work?" after about one reel in this many (0 = never, up to 50).
+    pub survey_every: u8,
     /// Start the next reel automatically after a question is answered.
     pub autoplay_next: bool,
     /// Items returned per request (3 to 20).
@@ -173,10 +196,15 @@ impl EngineSettings {
                     skip_penalty: 1.0,
                     not_relevant_penalty: 3.0,
                     repeat_penalty: 1.0,
+                    session: 0.5,
+                    similar: 0.3,
+                    format: 0.3,
+                    trending: 0.0,
                 },
                 exploration_rate: 0.05,
                 interest_half_life_days: 21.0,
                 max_same_topic_in_row: 1,
+                topic_fatigue: 0.8,
                 review_every: 0,
                 target_correct_rate: 0.85,
                 open_catalog: false,
@@ -189,6 +217,8 @@ impl EngineSettings {
                 practice_outside_work_hours: false,
                 max_nudges_per_day: 1,
                 reengage_after_hours: 0,
+                smart_send_time: false,
+                survey_every: 0,
                 autoplay_next: false,
                 batch_size: 5,
             },
@@ -206,10 +236,15 @@ impl EngineSettings {
                     skip_penalty: 1.2,
                     not_relevant_penalty: 3.0,
                     repeat_penalty: 1.0,
+                    session: 1.0,
+                    similar: 0.6,
+                    format: 0.5,
+                    trending: 0.4,
                 },
                 exploration_rate: 0.1,
                 interest_half_life_days: 14.0,
                 max_same_topic_in_row: 2,
+                topic_fatigue: 0.85,
                 review_every: 4,
                 target_correct_rate: 0.85,
                 open_catalog: true,
@@ -222,6 +257,8 @@ impl EngineSettings {
                 practice_outside_work_hours: false,
                 max_nudges_per_day: 1,
                 reengage_after_hours: 24,
+                smart_send_time: true,
+                survey_every: 12,
                 autoplay_next: true,
                 batch_size: 6,
             },
@@ -239,10 +276,15 @@ impl EngineSettings {
                     skip_penalty: 1.5,
                     not_relevant_penalty: 3.0,
                     repeat_penalty: 1.2,
+                    session: 1.4,
+                    similar: 0.9,
+                    format: 0.7,
+                    trending: 0.7,
                 },
                 exploration_rate: 0.12,
                 interest_half_life_days: 10.0,
                 max_same_topic_in_row: 2,
+                topic_fatigue: 0.9,
                 review_every: 5,
                 target_correct_rate: 0.85,
                 open_catalog: true,
@@ -255,6 +297,8 @@ impl EngineSettings {
                 practice_outside_work_hours: true,
                 max_nudges_per_day: 2,
                 reengage_after_hours: 8,
+                smart_send_time: true,
+                survey_every: 10,
                 autoplay_next: true,
                 batch_size: 8,
             },
@@ -272,10 +316,15 @@ impl EngineSettings {
                     skip_penalty: 1.8,
                     not_relevant_penalty: 3.0,
                     repeat_penalty: 1.5,
+                    session: 1.8,
+                    similar: 1.2,
+                    format: 0.9,
+                    trending: 1.0,
                 },
                 exploration_rate: 0.15,
                 interest_half_life_days: 7.0,
                 max_same_topic_in_row: 3,
+                topic_fatigue: 0.95,
                 review_every: 6,
                 target_correct_rate: 0.85,
                 open_catalog: true,
@@ -288,6 +337,8 @@ impl EngineSettings {
                 practice_outside_work_hours: true,
                 max_nudges_per_day: 3,
                 reengage_after_hours: 4,
+                smart_send_time: true,
+                survey_every: 8,
                 autoplay_next: true,
                 batch_size: 10,
             },
@@ -348,6 +399,16 @@ impl EngineSettings {
             (1..=5).contains(&self.max_same_topic_in_row),
             "max_same_topic_in_row",
             "must be between 1 and 5",
+        );
+        check(
+            self.survey_every <= 50,
+            "survey_every",
+            "must be at most 50",
+        );
+        check(
+            (0.5..=1.0).contains(&self.topic_fatigue),
+            "topic_fatigue",
+            "must be between 0.5 and 1",
         );
         check(
             self.review_every <= 10,

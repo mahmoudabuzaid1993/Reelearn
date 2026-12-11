@@ -8,6 +8,7 @@ import { applyLibraryFilters } from "@/features/library/logic/filters";
 import { DEV_OTP_CODE, tokenPairFor, userFromToken } from "./auth";
 import { db, newId, nowIso, persist, record } from "./db";
 import { toListItem } from "./fixtures/content";
+import { learnerProfile, profileOverview } from "./fixtures/profiles";
 import { dashboard, reportOverview, reportsByGroup, reportsByTopic } from "./fixtures/tenant";
 import { transcript } from "./fixtures/content";
 import { createJob, materializeJob, retryJob } from "./jobs";
@@ -629,6 +630,28 @@ export const handlers = [
     return HttpResponse.json(usage(month, db.ai));
   })),
   http.get(url("/platform/me"), authed(() => HttpResponse.json({ operator: true }))),
+  http.get(url("/admin/profiles"), authed(() => HttpResponse.json(profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null)))),
+  http.put(url("/admin/profiles/settings"), authed(async ({ request }) => {
+    const body = (await request.json()) as { enabled: boolean; employees_informed?: boolean };
+    const was = db.profiles?.enabled ?? false;
+    if (body.enabled && !was && !body.employees_informed) {
+      return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "employees_informed", message: "confirm that employees have been told before switching profiles on" }]);
+    }
+    if (body.enabled !== was) {
+      db.profiles = { enabled: body.enabled, enabledAt: body.enabled ? new Date().toISOString() : null };
+      record({ actor: null, action: "profiles.update", entity: "tenant", entity_id: db.tenant.id, diff: { enabled: [was, body.enabled] } as never });
+      persist();
+    }
+    return HttpResponse.json(profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null));
+  })),
+  http.get(url("/admin/profiles/:userId"), authed(({ params }) => {
+    if (!(db.profiles?.enabled ?? false)) return problem(403, "Forbidden", "individual learning profiles are switched off for this company");
+    const profile = learnerProfile(String(params.userId));
+    if (!profile) return problem(404, "Not found", "no such person");
+    record({ actor: null, action: "profile.view", entity: "user", entity_id: String(params.userId), diff: null as never });
+    persist();
+    return HttpResponse.json(profile);
+  })),
   http.get(url("/admin/voices"), authed(() => HttpResponse.json({
     provider: "demo",
     default_voice: "layla-ar-sa",

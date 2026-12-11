@@ -926,6 +926,10 @@ pub struct NextItem {
     pub reel: Option<ReelPlayable>,
     pub question: Option<Question>,
     pub review_note: Option<String>,
+    /// Ask "was this useful for your work?" after this reel; the answer is a `useful` or
+    /// `not_useful` event.
+    #[serde(default)]
+    pub ask_useful: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

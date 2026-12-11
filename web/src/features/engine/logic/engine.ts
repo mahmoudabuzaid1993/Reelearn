@@ -7,6 +7,8 @@ export type NumberKey =
   | "exploration_rate"
   | "interest_half_life_days"
   | "max_same_topic_in_row"
+  | "topic_fatigue"
+  | "survey_every"
   | "review_every"
   | "target_correct_rate"
   | "daily_minutes_cap"
@@ -21,7 +23,8 @@ export type ToggleKey =
   | "peer_sharing"
   | "continuous_enabled"
   | "practice_outside_work_hours"
-  | "autoplay_next";
+  | "autoplay_next"
+  | "smart_send_time";
 
 export interface Range {
   min: number;
@@ -46,12 +49,18 @@ export const WEIGHT_RANGES: Record<WeightKey, Range> = {
   skip_penalty: { min: 1, max: 5, step: 0.1 },
   not_relevant_penalty: { min: 1, max: 5, step: 0.1 },
   repeat_penalty: { min: 0, max: 5, step: 0.1 },
+  session: { min: 0, max: 5, step: 0.1 },
+  similar: { min: 0, max: 5, step: 0.1 },
+  format: { min: 0, max: 5, step: 0.1 },
+  trending: { min: 0, max: 5, step: 0.1 },
 };
 
 export const NUMBER_RANGES: Record<NumberKey, Range> = {
   exploration_rate: { min: 0, max: 0.5, step: 0.01, percent: true },
   interest_half_life_days: { min: 1, max: 90, step: 1 },
   max_same_topic_in_row: { min: 1, max: 5, step: 1 },
+  topic_fatigue: { min: 0.5, max: 1, step: 0.05, percent: true },
+  survey_every: { min: 0, max: 50, step: 1, zeroLabel: "never" },
   review_every: { min: 0, max: 10, step: 1, zeroLabel: "never" },
   target_correct_rate: { min: 0.5, max: 0.95, step: 0.01, percent: true },
   daily_minutes_cap: { min: 0, max: 240, step: 5, zeroLabel: "noCap" },
@@ -64,12 +73,12 @@ export const NUMBER_RANGES: Record<NumberKey, Range> = {
 
 export const GROUPS: { key: string; numbers: NumberKey[]; toggles: ToggleKey[] }[] = [
   { key: "practice", numbers: ["daily_minutes_cap", "session_minutes_cap", "break_reminder_minutes", "batch_size"], toggles: ["continuous_enabled", "practice_outside_work_hours", "autoplay_next"] },
-  { key: "discovery", numbers: ["exploration_rate", "interest_half_life_days", "max_same_topic_in_row"], toggles: ["open_catalog", "social_proof", "peer_sharing"] },
-  { key: "learning", numbers: ["review_every", "target_correct_rate"], toggles: [] },
-  { key: "reminders", numbers: ["max_nudges_per_day", "reengage_after_hours"], toggles: [] },
+  { key: "discovery", numbers: ["exploration_rate", "interest_half_life_days", "max_same_topic_in_row", "topic_fatigue"], toggles: ["open_catalog", "social_proof", "peer_sharing"] },
+  { key: "learning", numbers: ["review_every", "target_correct_rate", "survey_every"], toggles: [] },
+  { key: "reminders", numbers: ["max_nudges_per_day", "reengage_after_hours"], toggles: ["smart_send_time"] },
 ];
 
-export const POSITIVE_WEIGHTS: WeightKey[] = ["completion", "learning", "save", "share", "interest", "urgency", "freshness", "social"];
+export const POSITIVE_WEIGHTS: WeightKey[] = ["completion", "learning", "save", "share", "interest", "urgency", "freshness", "social", "session", "similar", "format", "trending"];
 export const NEGATIVE_WEIGHTS: WeightKey[] = ["skip_penalty", "not_relevant_penalty", "repeat_penalty"];
 
 function round(v: number): number {

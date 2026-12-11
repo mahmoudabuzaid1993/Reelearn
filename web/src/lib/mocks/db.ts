@@ -27,6 +27,8 @@ export interface MockDb {
   audit: AuditEntry[];
   engine: EngineSettings;
   ai: MockAi;
+  /** Individual learning profiles: off until an admin switches them on. */
+  profiles?: { enabled: boolean; enabledAt: string | null };
   challenges: Record<string, string>;
   onboarding: { topicsDone: boolean; deliveryDone: boolean };
 }

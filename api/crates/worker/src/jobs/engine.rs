@@ -2,7 +2,8 @@
 //!
 //! 1. Tag untagged reels with their topic, then recompute the completion baselines per
 //!    duration band.
-//! 2. Rebuild the 7-day colleague activity table (location, job title, team).
+//! 2. Rebuild the 7-day colleague activity table (location, job title, team), the
+//!    "also finished" similarity table, each reel's trend and each person's best hour.
 //! 3. Schedule re-engagement reminders, within the company's limits: only inside delivery
 //!    windows, only for people with reminders on, away longer than `reengage_after_hours`,
 //!    whose minute is not done, and below `max_nudges_per_day`. Sending is `send_delivery`'s job.
@@ -27,6 +28,9 @@ pub async fn engine_hourly(ctx: &Ctx, tenant_id: Uuid) -> Result<JobOutcome, Job
     let tagged = repo::backfill_topic_tags(tx.conn(), tenant_id).await?;
     let bands = repo::refresh_band_stats(tx.conn(), tenant_id).await?;
     let cohorts = repo::refresh_cohort_stats(tx.conn(), tenant_id).await?;
+    let similar = repo::refresh_similarity(tx.conn(), tenant_id).await?;
+    let trending = repo::refresh_trending(tx.conn(), tenant_id).await?;
+    let best_hours = repo::refresh_best_hours(tx.conn(), tenant_id, &tenant.timezone).await?;
 
     let es = &settings.engine;
     let now = Utc::now();
@@ -43,6 +47,12 @@ pub async fn engine_hourly(ctx: &Ctx, tenant_id: Uuid) -> Result<JobOutcome, Job
             i32::from(es.reengage_after_hours),
             i64::from(es.max_nudges_per_day),
             REMINDERS_PER_RUN,
+            // Reach each person in the hour before or at their usual learning time.
+            es.smart_send_time.then(|| {
+                use chrono::Timelike;
+                i32::try_from(reelearn_db::settings::local_now(&tenant.timezone, now).hour())
+                    .unwrap_or(0)
+            }),
         )
         .await?;
         for r in due {
@@ -66,7 +76,7 @@ pub async fn engine_hourly(ctx: &Ctx, tenant_id: Uuid) -> Result<JobOutcome, Job
         String::new()
     };
     Ok(JobOutcome::done(format!(
-        "{tagged} reels tagged, {bands} band baselines, {cohorts} cohort rows, {reminders} reminders scheduled{roles}"
+        "{tagged} reels tagged, {bands} band baselines, {cohorts} cohort rows, {similar} similar pairs, {trending} trending, {best_hours} best hours, {reminders} reminders scheduled{roles}"
     )))
 }
 

@@ -61,8 +61,21 @@ score = w_completion · lift/2                         (lift capped at 2)
       − w_skip       · min(2·P(skip), 2)
       − w_not_relevant · min(10·P(not for me), 3)
       − w_repeat     · [finished before]
+      + w_session    · tanh(session interest / 2)   (negative after a skip)
+      + w_similar    · similarity to what they recently finished   (0..1)
+      + w_format     · length and style fit   (−1..1)
+      + w_trending   · trend today   (0..1, with colleague activity on)
       + 3 if a colleague sent it
 ```
+
+The last four terms were added in the second round (research: [research/reels-engagement-and-learner-profiles.md](research/reels-engagement-and-learner-profiles.md)):
+
+- **This session.** The last ten signals of the practice session, newest first, each worth 0.8 of the one after it, summed per topic with the same deltas as long-term interest. A finish pulls the next reels toward that topic and a quick skip pushes them away, within the same session. This is Kuaishou's real-time re-rank reduced to counters.
+- **Also finished.** Item-to-item similarity: for two reels, the cosine of the sets of people who finished, saved or shared them over 90 days, times `co / (co + 5)`, kept from three people up. A candidate's value is its highest similarity to the person's last 20 liked reels. Rebuilt hourly in `reel_similarity`.
+- **Length and style fit.** The person's completion rate per length band and per style over their own average, smoothed with five pseudo-starts, from the last 90 days. Shown from ten starts.
+- **Trending.** Distinct people finishing a reel in practice in the last 24 hours against its 14-day daily average, from three people up.
+
+These four are personalisation or colleague activity: they are zero for someone who switched personalisation off, and trending is zero when the company switched colleague activity off.
 
 The scale factors put every term on roughly 0 to 1, so the weights read as relative importance. The learning term peaks at the target answer rate, 85 % by default, following the "85 % rule" for learning.
 
@@ -70,7 +83,7 @@ The scale factors put every term on roughly 0 to 1, so the weights read as relat
 
 1. **Colleague shares first.** At most two per batch, then the share is marked opened when the reel starts.
 2. **Exploration.** In each slot, with probability `exploration_rate`, the best reel with fewer than 30 impressions is chosen by an upper-confidence bonus `√(ln N / (n + 1))`. A person with no interest history gets 2.5 times the rate for their first 20 items. The draw is seeded by person, session and position, so a request ranks the same way twice.
-3. **Diversity.** No more than `max_same_topic_in_row` reels of one topic in a row.
+3. **Diversity.** No more than `max_same_topic_in_row` reels of one topic in a row. On top of that hard rule, each reel of a topic already in the batch multiplies the next one's score by `topic_fatigue` (0.85 by default; 1 switches it off). Mandatory reels are never discounted.
 4. **Reviews.** Every `review_every` reels, a spaced-repetition question the person got wrong or that is due within three days.
 5. **Muted topics** are dropped unless mandatory.
 
@@ -106,7 +119,12 @@ Presets are our choices; editing any value makes the settings **Custom**.
 | Exploration | 5 % | 10 % | 12 % | 15 % | 0 to 50 % |
 | Interest half-life | 21 d | 14 d | 10 d | 7 d | 1 to 90 |
 | Same topic in a row | 1 | 2 | 2 | 3 | 1 to 5 |
+| Repeat-topic discount | 0.80 | 0.85 | 0.90 | 0.95 | 0.5 to 1 |
 | Review every N reels | never | 4 | 5 | 6 | 0 to 10 |
+| Remind at each person's usual time | off | on | on | on | |
+| Ask "was this useful?" every N reels | never | 12 | 10 | 8 | 0 to 50 |
+| Session / also-finished weight | 0.5 / 0.3 | 1.0 / 0.6 | 1.4 / 0.9 | 1.8 / 1.2 | 0 to 5 |
+| Format / trending weight | 0.3 / 0 | 0.5 / 0.4 | 0.7 / 0.7 | 0.9 / 1.0 | 0 to 5 |
 | Open catalogue, colleague activity | off | on | on | on | |
 | Completion / learning weight | 1.0 / 1.5 | 1.2 / 1.2 | 1.6 / 0.9 | 2.0 / 0.6 | 0 to 5 |
 | Share / interest weight | 0.5 / 0.8 | 1.0 / 1.0 | 1.4 / 1.4 | 1.8 / 1.8 | 0 to 5 |
@@ -124,10 +142,12 @@ Every change is in the audit log with the before and after values.
 - **"Not for me" and quick skips always count.** Their weights cannot go below 1, because they are the person's own signals.
 - **Mandatory topics are never hidden.** Mute is refused for them.
 - **Each person can turn personalisation off** (`PUT /me/personalization`). Practice is then ordered without interest, colleague activity or exploration. This follows EU DSA Articles 27 and 38 as best practice.
-- **Purpose limitation (Saudi PDPL).** Engagement and interest data choose reels and nothing else. They never appear in readiness, manager views or performance reviews. The personal-data export includes all of it: interest per topic and tag, signal counts, practice sessions and colleague shares.
+- **Purpose limitation (Saudi PDPL).** Engagement and interest data choose reels and, when the company switches learning profiles on (section 11), describe learning preferences to its admins. They never appear in readiness, manager views or performance reviews. The personal-data export includes all of it: interest per topic and tag, signal counts, practice sessions and colleague shares.
 - **Group thresholds.** Insights leave out locations with fewer than three people practising.
 - **Reminders only inside delivery windows**, only for people with reminders on, never more than the company's daily number, and never within the "remind after" interval of the last one.
-- **No emotion inference, no variable rewards** (EU AI Act Article 5).
+- **No emotion inference.** The EU AI Act (Article 5(1)(f)) bans inferring emotions at work, and attention monitoring is given as an example. Nothing here reads mood or attention.
+- **No variable rewards.** This is Reelearn's own choice. The AI Act does not name them; regulators discuss them as manipulative design.
+- **The Maximum preset** (no caps, no pause card, practice outside work hours, three reminders a day) matches what the European Commission objected to in its preliminary findings against TikTok in February 2026. Those rules do not bind a workplace learning app for adults, but a company choosing Maximum should know.
 
 ## 8. Insights
 
@@ -143,13 +163,16 @@ Every change is in the audit log with the before and after values.
 - why reels were shown
 - per-reel performance, to fix or retire weak reels
 
+The survey: after about one reel in `survey_every`, the phone asks "was that reel useful for your work?". The answer is a `useful` or `not_useful` signal (+2 / −2 interest), counted per reel in the insights.
+
 ## 9. Upkeep
 
 The scheduler enqueues `engine_hourly` per tenant once an hour. It:
 
 - recomputes the duration-band baselines from the running reel statistics
 - rebuilds the 7-day colleague activity table (`cohort_reel_stats`) from the event log
-- schedules re-engagement reminders, which `send_delivery` sends like any other reminder
+- rebuilds `reel_similarity`, each reel's trend and each person's best hour (the start of their busiest two-hour stretch, from ten starts)
+- schedules re-engagement reminders, which `send_delivery` sends like any other reminder. With `smart_send_time` on, a person whose best hour is known is reminded only in that hour or the one before it
 
 Partition maintenance covers `engagement_events`.
 
@@ -161,3 +184,30 @@ Partition maintenance covers `engagement_events`.
 | `api/tests/engine.rs` (7 HTTP tests on Postgres) | practice batches and impressions, the budget closing by settings and by session time, signals moving interest and statistics, follow and mute, sharing and its access rules, admin tuning with validation and audit, insights, personalisation off |
 | `web` | settings logic (vitest), and Playwright for switching preset, tuning and saving as Custom, and the insights tab |
 | `mobile` | the practice controller (batches, the end card, practice off, pause cards and the session cap, signals), the practice screen (reason line, send to a colleague, "not for me"), "Your topics", "Keep going" |
+
+## 11. Learning profiles
+
+A learning profile says how someone likes to learn. It is for planning content and timing. It is not a performance record, and it must not be used for appraisals, pay, discipline or assigning work: under the EU AI Act that use would make it a high-risk system.
+
+| Line | From | Shown when |
+|---|---|---|
+| Learning rhythm | active days in the last 28 against the 28 before, days since last active, streak | always (reports already show activity) |
+| Likely to drop off | half recency, a quarter the fall in active days, a quarter weak habit; a streak of three lowers it | always, as low, medium or high |
+| Interests | the decayed topic and tag interest of section 2; each line marked chosen (follow, mute) or inferred | ten signals |
+| Reel length, reel style | completion rate per bucket over the person's own average; a preference needs five starts in the bucket, a lift of 1.15 and a second bucket to compare with | ten signals |
+| When they learn | starts per local hour and weekday over 90 days; the daypart and the best hour | ten starts |
+| How they use the app | explorer, specialist, finisher, selective, collector, sharer, rewatcher, each with its own threshold | ten starts |
+| Where each topic stands | share of questions remembered on a spaced review: starting, building, solid, strong | three questions |
+| What the engine would show next | the ranker's top three, without exploration | always |
+
+Rules, in `domain::engine::profile` (pure) and `services::profiles`:
+
+- **Aggregates and bands only.** No individual answers, no timeline of activity, no score to rank people by. Regulators have fined fine-grained monitoring of employees (CNIL v Amazon France Logistique, 2023).
+- **Rule-based labels, no clustering.** Published guidance asks for 70 to 100 people per clustering variable, which most companies do not have.
+- **Off by default.** `PUT /admin/profiles/settings {"enabled": true, "employees_informed": true}` switches profiles on; the admin must confirm employees were told. The switch and who flipped it are in the audit log.
+- **Admins only.** `GET /admin/profiles/{user_id}` answers 403 for managers and when profiles are off. Every view writes `profile.view` to the audit log.
+- **The person sees the same thing.** `GET /me/profile` returns the same profile, with `visible_to_company`. The app shows it under Settings → Your learning profile.
+- **Opting out empties it.** Someone who turned personalisation off has no interests, preferences, rhythm or traits for anyone to open.
+- **Company-wide counts stay available without names.** `GET /admin/profiles` always returns how many people are at each learning rhythm; a level with one or two people shows no number.
+
+The company is the controller and is responsible for its legal basis and its notice to employees: in Saudi Arabia normally a documented legitimate-interest assessment under the PDPL, in the UAE and Qatar consent. See [the research report](research/reels-engagement-and-learner-profiles.md) for the sources and their limits; a lawyer must confirm before a customer relies on it.

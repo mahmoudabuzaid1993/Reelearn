@@ -137,6 +137,7 @@ abstract class ReelearnApi {
   });
   Future<void> endSession(String sessionId);
   Future<MyInterests> getMyTopics();
+  Future<LearnerProfile> getMyProfile();
   Future<MyInterests> setTopicPreference(
     String topicId,
     TopicPreference? preference,

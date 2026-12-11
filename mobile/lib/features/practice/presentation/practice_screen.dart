@@ -125,11 +125,16 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
             );
           }
         },
-        onWatched: (card, ms) => telemetry.recordWatch(
-          reelId: card.reel.id,
-          watchedMs: ms,
-          completed: true,
-        ),
+        onWatched: (card, ms) {
+          telemetry.recordWatch(
+            reelId: card.reel.id,
+            watchedMs: ms,
+            completed: true,
+          );
+          if (controller.takeUsefulPrompt(card.reel.id)) {
+            _askUseful(context, controller, card.reel.id, l);
+          }
+        },
         onLeave: (card, ms) {
           if (ms < skipThresholdMs) {
             controller.signal(
@@ -340,4 +345,44 @@ class _EndCard extends StatelessWidget {
       ],
     );
   }
+}
+
+/// One question, now and then, after a finished reel. The answer tunes what the
+/// person sees next; it is never shown to anyone else as an answer.
+void _askUseful(
+  BuildContext context,
+  PracticeController controller,
+  String reelId,
+  AppLocalizations l,
+) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  void answer(EngagementKind kind) {
+    controller.signal(EngagementSignal(reelId: reelId, kind: kind));
+    messenger
+      ..hideCurrentMaterialBanner()
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(l.usefulThanks)));
+  }
+
+  messenger
+    ..hideCurrentMaterialBanner()
+    ..showMaterialBanner(
+      MaterialBanner(
+        key: const Key('useful-prompt'),
+        content: Text(l.usefulQuestion),
+        actions: [
+          TextButton(
+            key: const Key('useful-no'),
+            onPressed: () => answer(EngagementKind.notUseful),
+            child: Text(l.usefulNo),
+          ),
+          TextButton(
+            key: const Key('useful-yes'),
+            onPressed: () => answer(EngagementKind.useful),
+            child: Text(l.usefulYes),
+          ),
+        ],
+      ),
+    );
 }

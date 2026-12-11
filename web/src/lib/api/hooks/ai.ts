@@ -88,3 +88,30 @@ export async function downloadUsageCsv(month: string): Promise<Blob> {
   if (error || !data) throw error ?? new Error("download failed");
   return data as Blob;
 }
+
+/** How regularly the company learns, and the people list when individual profiles are on. */
+export function useProfiles() {
+  return useQuery({ queryKey: ["profiles"], queryFn: async () => unwrap(await api.GET("/admin/profiles")) });
+}
+
+/** One person's learning profile. Each load is recorded in the audit log, so it is never refetched in the background. */
+export function useProfile(userId: string | null) {
+  return useQuery({
+    queryKey: ["profiles", userId],
+    enabled: Boolean(userId),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    queryFn: async () => unwrap(await api.GET("/admin/profiles/{user_id}", { params: { path: { user_id: userId ?? "" } } })),
+  });
+}
+
+export function useSetProfiles() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { enabled: boolean; employees_informed?: boolean }) => unwrap(await api.PUT("/admin/profiles/settings", { body })),
+    onSuccess: (data) => {
+      qc.setQueryData(["profiles"], data);
+      void qc.invalidateQueries({ queryKey: ["audit"] });
+    },
+  });
+}

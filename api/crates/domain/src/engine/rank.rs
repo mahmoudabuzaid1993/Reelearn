@@ -117,6 +117,13 @@ pub struct RankCandidate {
     pub shared_by: Option<String>,
     /// 0..1: how relevant TypeSafe Jev judged the reel to the person's job title.
     pub role_fit: Option<f32>,
+    /// The reel's style (`ai_avatar`, `motion`, `broll`, `podcast_cut`, `sme_recording`).
+    pub kind: String,
+    /// 0..1: how strongly people who finished the reels this person recently finished or saved
+    /// also finished this one.
+    pub similar: f32,
+    /// 0..1: how far above its usual rate colleagues are finishing it in the last day.
+    pub trending: f32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -130,6 +137,13 @@ pub struct UserProfile {
     pub answers_correct: u32,
     /// How many interest signals the person has given in total (topics).
     pub signals: u32,
+    /// Interest per topic from the last few reels of this session; positive after a finish or
+    /// a save, negative after a quick skip or "not for me".
+    pub session_topics: HashMap<Uuid, f32>,
+    /// The person's completion rate per length band over their own average (1 = no different).
+    pub band_lift: Option<[f32; BAND_COUNT]>,
+    /// The same per style.
+    pub kind_lift: HashMap<String, f32>,
 }
 
 /// Interest points the job-title prior is worth for someone with no signals yet (a completion is 1).
@@ -214,6 +228,14 @@ pub struct ScoreBreakdown {
     pub repeat: f32,
     pub shared: f32,
     pub exploration: f32,
+    #[serde(default)]
+    pub session: f32,
+    #[serde(default)]
+    pub similar: f32,
+    #[serde(default)]
+    pub format: f32,
+    #[serde(default)]
+    pub trending: f32,
 }
 
 impl ScoreBreakdown {
@@ -228,6 +250,10 @@ impl ScoreBreakdown {
             + self.social
             + self.shared
             + self.exploration
+            + self.session
+            + self.similar
+            + self.format
+            + self.trending
             - self.skip
             - self.not_relevant
             - self.repeat
@@ -247,6 +273,10 @@ pub enum RankReason {
     Explore,
     Assigned,
     Catalog,
+    /// People who finished what this person finished also finished it.
+    Similar,
+    /// Colleagues are finishing it more than usual today.
+    Trending,
 }
 
 impl RankReason {
@@ -261,6 +291,8 @@ impl RankReason {
             RankReason::Explore => "explore",
             RankReason::Assigned => "assigned",
             RankReason::Catalog => "catalog",
+            RankReason::Similar => "similar",
+            RankReason::Trending => "trending",
         }
     }
 }
@@ -381,9 +413,58 @@ pub fn score(
             0.0
         },
         exploration: 0.0,
+        session: w.session
+            * (user.session_topics.get(&c.topic_id).copied().unwrap_or(0.0) / 2.0).tanh(),
+        similar: w.similar * c.similar.clamp(0.0, 1.0),
+        format: w.format * format_fit(c, user),
+        trending: if ctx.settings.social_proof {
+            w.trending * c.trending.clamp(0.0, 1.0)
+        } else {
+            0.0
+        },
     };
     (b, p)
 }
+
+/// −1 to 1: how much more (or less) often than their own average this person finishes reels of
+/// this length and style. Half from length, half from style; 0 when nothing is known.
+pub fn format_fit(c: &RankCandidate, user: &UserProfile) -> f32 {
+    let band = user
+        .band_lift
+        .map(|l| l[band_of(c.duration_ms).min(BAND_COUNT - 1)])
+        .unwrap_or(1.0);
+    let kind = user.kind_lift.get(&c.kind).copied().unwrap_or(1.0);
+    ((band - 1.0) + (kind - 1.0)).clamp(-1.0, 1.0)
+}
+
+/// A person's completion rate in one bucket over their own overall rate, pulled toward 1 until
+/// the bucket has evidence (five pseudo-starts at the person's own rate).
+pub fn personal_lift(starts: u32, completions: u32, all_starts: u32, all_completions: u32) -> f32 {
+    if all_starts == 0 || all_completions == 0 {
+        return 1.0;
+    }
+    let overall = all_completions as f32 / all_starts as f32;
+    let smoothed = (completions as f32 + 5.0 * overall) / (starts as f32 + 5.0);
+    (smoothed / overall).clamp(0.3, 2.0)
+}
+
+/// Interest per topic from a session's most recent events, newest first: each event counts
+/// 0.8 times the one after it, so the last reel matters most and ten reels back barely does.
+pub fn session_interest(recent: &[(Uuid, crate::EngagementKind)]) -> HashMap<Uuid, f32> {
+    let mut out: HashMap<Uuid, f32> = HashMap::new();
+    let mut weight = 1.0f32;
+    for (topic, kind) in recent.iter().take(SESSION_WINDOW) {
+        let delta = super::signals::interest_delta(*kind);
+        if delta != 0.0 {
+            *out.entry(*topic).or_default() += weight * delta;
+            weight *= 0.8;
+        }
+    }
+    out
+}
+
+/// Events of a session that shape what comes next.
+pub const SESSION_WINDOW: usize = 10;
 
 fn reason_for(
     c: &RankCandidate,
@@ -400,6 +481,11 @@ fn reason_for(
         RankReason::Followed
     } else if p.interest >= 2.0 {
         RankReason::Interest
+    } else if ctx.settings.weights.similar > 0.0 && c.similar >= 0.4 {
+        RankReason::Similar
+    } else if ctx.settings.social_proof && ctx.settings.weights.trending > 0.0 && c.trending >= 0.5
+    {
+        RankReason::Trending
     } else if ctx.settings.social_proof && c.cohort_popularity >= 0.5 {
         RankReason::Popular
     } else if age_days <= 3 {
@@ -506,12 +592,30 @@ pub fn rank(
                 continue;
             }
         }
-        let next = pool
-            .iter()
-            .enumerate()
-            .find(|(i, (r, _, _))| !taken[*i] && run_ok(&out, r.topic_id))
-            .or_else(|| pool.iter().enumerate().find(|(i, _)| !taken[*i]))
-            .map(|(i, _)| i);
+        // The best remaining reel once repeats of a topic already in the batch are discounted.
+        // Mandatory reels are never discounted. Ties keep the sorted order.
+        let fatigue = ctx.settings.topic_fatigue.clamp(0.5, 1.0);
+        let discounted = |r: &Ranked| -> f32 {
+            if fatigue >= 1.0 || r.reason == RankReason::Mandatory || r.score <= 0.0 {
+                return r.score;
+            }
+            let repeats = out.iter().filter(|o| o.topic_id == r.topic_id).count();
+            r.score * fatigue.powi(i32::try_from(repeats).unwrap_or(i32::MAX))
+        };
+        let best = |need_run_ok: bool| -> Option<usize> {
+            let mut pick: Option<(usize, f32)> = None;
+            for (i, (r, _, _)) in pool.iter().enumerate() {
+                if taken[i] || (need_run_ok && !run_ok(&out, r.topic_id)) {
+                    continue;
+                }
+                let v = discounted(r);
+                if pick.map(|(_, b)| v > b).unwrap_or(true) {
+                    pick = Some((i, v));
+                }
+            }
+            pick.map(|(i, _)| i)
+        };
+        let next = best(true).or_else(|| best(false));
         match next {
             Some(i) => {
                 taken[i] = true;
@@ -552,6 +656,9 @@ mod tests {
             completed_before: false,
             shared_by: None,
             role_fit: None,
+            kind: "ai_avatar".into(),
+            similar: 0.0,
+            trending: 0.0,
         }
     }
 
@@ -748,6 +855,10 @@ mod tests {
             skip_penalty: 0.0,
             not_relevant_penalty: 0.0,
             repeat_penalty: 0.0,
+            session: 0.0,
+            similar: 0.0,
+            format: 0.0,
+            trending: 0.0,
         };
         let mut c = cand(1, 10);
         c.stats = engaged(100, 10, 80);
@@ -788,5 +899,119 @@ mod tests {
         c.role_fit = None;
         u.signals = 0;
         assert_eq!(u.role_prior(&c), 0.0);
+    }
+    #[test]
+    fn the_session_moves_the_next_reels() {
+        use crate::EngagementKind as K;
+        let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
+        // Newest first: just finished two reels of topic A, skipped one of topic B before that.
+        let s = session_interest(&[
+            (a, K::Complete),
+            (a, K::Save),
+            (b, K::Skip),
+            (b, K::Impression),
+        ]);
+        assert!(s[&a] > 2.0, "{s:?}");
+        assert!(s[&b] < 0.0, "{s:?}");
+        let settings = EngineSettings::preset(Intensity::Balanced);
+        let c = ctx(&settings);
+        let user = UserProfile {
+            session_topics: s,
+            ..UserProfile::default()
+        };
+        let (liked, _) = score(&cand(1, 1), &user, &c);
+        let (skipped, _) = score(&cand(2, 2), &user, &c);
+        let (neutral, _) = score(&cand(3, 3), &user, &c);
+        assert!(liked.session > 0.0 && skipped.session < 0.0 && neutral.session == 0.0);
+        assert!(liked.total() > neutral.total() && neutral.total() > skipped.total());
+        // Older events fade: the same finish ten events back barely counts.
+        let mut old = vec![(b, K::Start); 9];
+        old.push((a, K::Complete));
+        assert!(session_interest(&old)[&a] < 0.2);
+    }
+
+    #[test]
+    fn similar_format_and_trending_add_to_the_score() {
+        let settings = EngineSettings::preset(Intensity::Balanced);
+        let c = ctx(&settings);
+        let user = UserProfile::default();
+        let plain = score(&cand(1, 1), &user, &c).0;
+        let mut sim = cand(2, 1);
+        sim.similar = 0.8;
+        let mut trend = cand(3, 1);
+        trend.trending = 1.0;
+        assert!(score(&sim, &user, &c).0.total() > plain.total());
+        assert!(score(&trend, &user, &c).0.total() > plain.total());
+        assert_eq!(
+            reason_for(&sim, &predict(&sim, &user, &c), &user, &c),
+            RankReason::Similar
+        );
+        assert_eq!(
+            reason_for(&trend, &predict(&trend, &user, &c), &user, &c),
+            RankReason::Trending
+        );
+        // Colleague activity off: trending counts for nothing.
+        let mut quiet = settings.clone();
+        quiet.social_proof = false;
+        assert_eq!(score(&trend, &user, &ctx(&quiet)).0.trending, 0.0);
+
+        // Someone who finishes short reels more than their average, and long ones less.
+        let mut lift = [1.0; BAND_COUNT];
+        lift[0] = 1.4;
+        lift[4] = 0.6;
+        let fan = UserProfile {
+            band_lift: Some(lift),
+            ..UserProfile::default()
+        };
+        let mut short = cand(4, 1);
+        short.duration_ms = 15_000;
+        let mut long = cand(5, 1);
+        long.duration_ms = 80_000;
+        assert!(format_fit(&short, &fan) > 0.3 && format_fit(&long, &fan) < -0.3);
+        assert_eq!(format_fit(&short, &user), 0.0);
+        assert!(score(&short, &fan, &c).0.format > 0.0 && score(&long, &fan, &c).0.format < 0.0);
+    }
+
+    #[test]
+    fn personal_lift_needs_evidence() {
+        assert_eq!(personal_lift(0, 0, 0, 0), 1.0);
+        // Two starts say little: pulled most of the way back to 1.
+        let thin = personal_lift(2, 2, 40, 20);
+        assert!(thin > 1.0 && thin < 1.4, "{thin}");
+        let strong = personal_lift(30, 27, 60, 30);
+        assert!(strong > 1.6, "{strong}");
+        assert!(personal_lift(30, 2, 60, 30) < 0.5);
+    }
+
+    #[test]
+    fn fatigue_spreads_topics_without_a_hard_rule() {
+        let mut settings = EngineSettings::preset(Intensity::Balanced);
+        settings.exploration_rate = 0.0;
+        settings.max_same_topic_in_row = 5;
+        settings.topic_fatigue = 0.5;
+        // Three strong reels of topic 1 and one slightly weaker reel of topic 2.
+        let mut cs: Vec<RankCandidate> = (1..=3).map(|i| cand(i, 1)).collect();
+        for c in &mut cs {
+            c.similar = 1.0;
+        }
+        let mut other = cand(9, 2);
+        other.similar = 0.7;
+        cs.push(other);
+        let user = UserProfile::default();
+        let order: Vec<u128> = rank(&cs, &user, &ctx(&settings), 4)
+            .iter()
+            .map(|r| r.topic_id.as_u128())
+            .collect();
+        assert_eq!(
+            order,
+            vec![1, 2, 1, 1],
+            "the second slot goes to the other topic"
+        );
+        settings.topic_fatigue = 1.0;
+        let order: Vec<u128> = rank(&cs, &user, &ctx(&settings), 4)
+            .iter()
+            .map(|r| r.topic_id.as_u128())
+            .collect();
+        assert_eq!(order, vec![1, 1, 1, 2], "off: plain score order");
     }
 }

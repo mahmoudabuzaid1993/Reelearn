@@ -515,5 +515,72 @@
   "topicsTags": "What you lean toward",
   "topicsOpen": "Your topics",
   "topicsOpenHint": "Follow, mute, and how reels are chosen for you",
-  "topicsMuteRequired": "Required topics can't be muted."
+  "topicsMuteRequired": "Required topics can't be muted.",
+  "reasonSimilar": "People who finished what you finished liked this",
+  "reasonTrending": "Colleagues are learning this today",
+  "usefulQuestion": "Was that reel useful for your work?",
+  "usefulYes": "Yes",
+  "usefulNo": "Not really",
+  "usefulThanks": "Thanks. That shapes what you see next.",
+  "profileOpen": "Your learning profile",
+  "profileOpenHint": "What the app has learnt about how you like to learn",
+  "profileTitle": "Your learning profile",
+  "profileVisible": "Your company's admins can see this profile. They use it to plan content, not to judge your work. They never see your answers.",
+  "profileHidden": "Only you can see this profile.",
+  "profileOptedOut": "Personalisation is off, so there is no profile. You can turn it on in Your topics.",
+  "profileTooEarly": "Not enough activity yet. Keep learning and this page fills in.",
+  "profileBasedOn": "Based on {count} signals from the last 90 days.",
+  "@profileBasedOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileInterests": "What you lean toward",
+  "profileChosen": "You chose this",
+  "profileInferred": "Worked out from what you watch",
+  "profileHow": "How you learn",
+  "profileLength": "You finish short reels most often: {length}.",
+  "@profileLength": {
+    "placeholders": {
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "profileWhen": "You usually learn in the {daypart}, around {hour}.",
+  "@profileWhen": {
+    "placeholders": {
+      "daypart": {
+        "type": "String"
+      },
+      "hour": {
+        "type": "String"
+      }
+    }
+  },
+  "profileMastery": "Where each topic stands",
+  "profileManage": "Change what you follow, or turn personalisation off",
+  "lengthUnder20": "under 20 seconds",
+  "length20to35": "20 to 35 seconds",
+  "length35to50": "35 to 50 seconds",
+  "length50to70": "50 to 70 seconds",
+  "lengthOver70": "over 70 seconds",
+  "daypartMorning": "morning",
+  "daypartMidday": "middle of the day",
+  "daypartAfternoon": "afternoon",
+  "daypartEvening": "evening",
+  "daypartNight": "night",
+  "masteryStarting": "Starting",
+  "masteryBuilding": "Building",
+  "masterySolid": "Solid",
+  "masteryStrong": "Strong",
+  "traitExplorer": "You spread across most topics.",
+  "traitSpecialist": "You stay mostly in one topic.",
+  "traitFinisher": "You finish most reels you start.",
+  "traitSelective": "You skip quickly when a reel is not for you.",
+  "traitCollector": "You save reels to come back to.",
+  "traitSharer": "You send reels to colleagues.",
+  "traitRewatcher": "You watch reels again."
 }

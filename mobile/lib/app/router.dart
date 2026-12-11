@@ -14,6 +14,7 @@ import '../features/settings/presentation/settings_screen.dart';
 import '../features/team/presentation/team_screen.dart';
 import '../features/today/presentation/done_screen.dart';
 import '../features/today/presentation/today_screen.dart';
+import '../features/topics/presentation/my_profile_screen.dart';
 import '../features/topics/presentation/my_topics_screen.dart';
 import 'shell.dart';
 
@@ -26,6 +27,7 @@ abstract final class Routes {
   static const done = '/today/done';
   static const practice = '/today/practice';
   static const topics = '/settings/topics';
+  static const profile = '/settings/profile';
   static const saved = '/saved';
   static const progress = '/progress';
   static const settings = '/settings';
@@ -107,6 +109,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.topics,
         builder: (_, __) => const MyTopicsScreen(),
+      ),
+      GoRoute(
+        path: Routes.profile,
+        builder: (_, __) => const MyProfileScreen(),
       ),
       GoRoute(path: Routes.record, builder: (_, __) => const RecordScreen()),
       ShellRoute(

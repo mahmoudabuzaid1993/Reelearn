@@ -1377,6 +1377,264 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Required topics can\'t be muted.'**
   String get topicsMuteRequired;
+
+  /// No description provided for @reasonSimilar.
+  ///
+  /// In en, this message translates to:
+  /// **'People who finished what you finished liked this'**
+  String get reasonSimilar;
+
+  /// No description provided for @reasonTrending.
+  ///
+  /// In en, this message translates to:
+  /// **'Colleagues are learning this today'**
+  String get reasonTrending;
+
+  /// No description provided for @usefulQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Was that reel useful for your work?'**
+  String get usefulQuestion;
+
+  /// No description provided for @usefulYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get usefulYes;
+
+  /// No description provided for @usefulNo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not really'**
+  String get usefulNo;
+
+  /// No description provided for @usefulThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks. That shapes what you see next.'**
+  String get usefulThanks;
+
+  /// No description provided for @profileOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Your learning profile'**
+  String get profileOpen;
+
+  /// No description provided for @profileOpenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What the app has learnt about how you like to learn'**
+  String get profileOpenHint;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your learning profile'**
+  String get profileTitle;
+
+  /// No description provided for @profileVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Your company\'s admins can see this profile. They use it to plan content, not to judge your work. They never see your answers.'**
+  String get profileVisible;
+
+  /// No description provided for @profileHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you can see this profile.'**
+  String get profileHidden;
+
+  /// No description provided for @profileOptedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Personalisation is off, so there is no profile. You can turn it on in Your topics.'**
+  String get profileOptedOut;
+
+  /// No description provided for @profileTooEarly.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough activity yet. Keep learning and this page fills in.'**
+  String get profileTooEarly;
+
+  /// No description provided for @profileBasedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Based on {count} signals from the last 90 days.'**
+  String profileBasedOn(int count);
+
+  /// No description provided for @profileInterests.
+  ///
+  /// In en, this message translates to:
+  /// **'What you lean toward'**
+  String get profileInterests;
+
+  /// No description provided for @profileChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose this'**
+  String get profileChosen;
+
+  /// No description provided for @profileInferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Worked out from what you watch'**
+  String get profileInferred;
+
+  /// No description provided for @profileHow.
+  ///
+  /// In en, this message translates to:
+  /// **'How you learn'**
+  String get profileHow;
+
+  /// No description provided for @profileLength.
+  ///
+  /// In en, this message translates to:
+  /// **'You finish short reels most often: {length}.'**
+  String profileLength(String length);
+
+  /// No description provided for @profileWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'You usually learn in the {daypart}, around {hour}.'**
+  String profileWhen(String daypart, String hour);
+
+  /// No description provided for @profileMastery.
+  ///
+  /// In en, this message translates to:
+  /// **'Where each topic stands'**
+  String get profileMastery;
+
+  /// No description provided for @profileManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Change what you follow, or turn personalisation off'**
+  String get profileManage;
+
+  /// No description provided for @lengthUnder20.
+  ///
+  /// In en, this message translates to:
+  /// **'under 20 seconds'**
+  String get lengthUnder20;
+
+  /// No description provided for @length20to35.
+  ///
+  /// In en, this message translates to:
+  /// **'20 to 35 seconds'**
+  String get length20to35;
+
+  /// No description provided for @length35to50.
+  ///
+  /// In en, this message translates to:
+  /// **'35 to 50 seconds'**
+  String get length35to50;
+
+  /// No description provided for @length50to70.
+  ///
+  /// In en, this message translates to:
+  /// **'50 to 70 seconds'**
+  String get length50to70;
+
+  /// No description provided for @lengthOver70.
+  ///
+  /// In en, this message translates to:
+  /// **'over 70 seconds'**
+  String get lengthOver70;
+
+  /// No description provided for @daypartMorning.
+  ///
+  /// In en, this message translates to:
+  /// **'morning'**
+  String get daypartMorning;
+
+  /// No description provided for @daypartMidday.
+  ///
+  /// In en, this message translates to:
+  /// **'middle of the day'**
+  String get daypartMidday;
+
+  /// No description provided for @daypartAfternoon.
+  ///
+  /// In en, this message translates to:
+  /// **'afternoon'**
+  String get daypartAfternoon;
+
+  /// No description provided for @daypartEvening.
+  ///
+  /// In en, this message translates to:
+  /// **'evening'**
+  String get daypartEvening;
+
+  /// No description provided for @daypartNight.
+  ///
+  /// In en, this message translates to:
+  /// **'night'**
+  String get daypartNight;
+
+  /// No description provided for @masteryStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting'**
+  String get masteryStarting;
+
+  /// No description provided for @masteryBuilding.
+  ///
+  /// In en, this message translates to:
+  /// **'Building'**
+  String get masteryBuilding;
+
+  /// No description provided for @masterySolid.
+  ///
+  /// In en, this message translates to:
+  /// **'Solid'**
+  String get masterySolid;
+
+  /// No description provided for @masteryStrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Strong'**
+  String get masteryStrong;
+
+  /// No description provided for @traitExplorer.
+  ///
+  /// In en, this message translates to:
+  /// **'You spread across most topics.'**
+  String get traitExplorer;
+
+  /// No description provided for @traitSpecialist.
+  ///
+  /// In en, this message translates to:
+  /// **'You stay mostly in one topic.'**
+  String get traitSpecialist;
+
+  /// No description provided for @traitFinisher.
+  ///
+  /// In en, this message translates to:
+  /// **'You finish most reels you start.'**
+  String get traitFinisher;
+
+  /// No description provided for @traitSelective.
+  ///
+  /// In en, this message translates to:
+  /// **'You skip quickly when a reel is not for you.'**
+  String get traitSelective;
+
+  /// No description provided for @traitCollector.
+  ///
+  /// In en, this message translates to:
+  /// **'You save reels to come back to.'**
+  String get traitCollector;
+
+  /// No description provided for @traitSharer.
+  ///
+  /// In en, this message translates to:
+  /// **'You send reels to colleagues.'**
+  String get traitSharer;
+
+  /// No description provided for @traitRewatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'You watch reels again.'**
+  String get traitRewatcher;
 }
 
 class _AppLocalizationsDelegate

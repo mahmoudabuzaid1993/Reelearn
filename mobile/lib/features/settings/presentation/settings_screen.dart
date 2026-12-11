@@ -128,6 +128,14 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => context.push(Routes.topics),
           ),
           ListTile(
+            key: const Key('open-profile'),
+            leading: const Icon(Icons.insights, color: Brand.ink),
+            title: Text(l.profileOpen),
+            subtitle: Text(l.profileOpenHint),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push(Routes.profile),
+          ),
+          ListTile(
             leading: const Icon(Icons.ac_unit_outlined, color: Brand.ink),
             title: Text(l.streakFreezeSetting),
             subtitle: _FreezeLine(),

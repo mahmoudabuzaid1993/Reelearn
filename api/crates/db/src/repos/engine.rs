@@ -36,6 +36,9 @@ pub struct FeatureRow {
     pub more_like_this: i32,
     pub answers: i32,
     pub answers_correct: i32,
+    pub kind: String,
+    pub trend: f32,
+    pub similar: f32,
 }
 
 /// Which reels to load features for.
@@ -56,6 +59,7 @@ pub async fn features(
     user_id: Uuid,
     day: NaiveDate,
     scope: Scope<'_>,
+    liked: &[Uuid],
 ) -> Result<Vec<FeatureRow>, DbError> {
     let (ids, open_catalog, exclude, cooldown): (Option<Vec<Uuid>>, bool, Vec<Uuid>, i32) =
         match scope {
@@ -89,7 +93,10 @@ pub async fn features(
                 coalesce(s.completions, 0) AS completions, coalesce(s.rewatches, 0) AS rewatches,
                 coalesce(s.saves, 0) AS saves, coalesce(s.shares, 0) AS shares, coalesce(s.not_relevant, 0) AS not_relevant,
                 coalesce(s.more_like_this, 0) AS more_like_this, coalesce(s.answers, 0) AS answers,
-                coalesce(s.answers_correct, 0) AS answers_correct
+                coalesce(s.answers_correct, 0) AS answers_correct,
+                r.kind::text AS kind, coalesce(s.trend, 0) AS trend,
+                coalesce((SELECT max(rs.score) FROM reel_similarity rs
+                          WHERE rs.reel_id = r.id AND rs.other_id = ANY($7)), 0)::real AS similar
          FROM reels r
          JOIN topics t ON t.id = r.topic_id AND t.status = 'active'
          LEFT JOIN assigned asg ON asg.reel_id = r.id
@@ -112,6 +119,81 @@ pub async fn features(
     .bind(open_catalog)
     .bind(exclude)
     .bind(cooldown)
+    .bind(liked)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The reels a person most recently finished, saved, shared or asked for more of: what
+/// "people who finished this also finished that" is looked up against.
+pub async fn recent_positives(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    limit: i64,
+) -> Result<Vec<Uuid>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT reel_id FROM engagement_events
+         WHERE user_id = $1 AND kind IN ('complete', 'save', 'share', 'more_like_this', 'rewatch', 'useful')
+           AND occurred_at >= now() - interval '60 days'
+         GROUP BY reel_id ORDER BY max(occurred_at) DESC LIMIT $2",
+    )
+    .bind(user_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// A session's latest signals, newest first, as (topic, kind).
+pub async fn session_signals(
+    conn: &mut PgConnection,
+    session_id: Uuid,
+    limit: i64,
+) -> Result<Vec<(Uuid, EngagementKind)>, DbError> {
+    Ok(sqlx::query_as(
+        "SELECT r.topic_id, e.kind FROM engagement_events e JOIN reels r ON r.id = e.reel_id
+         WHERE e.session_id = $1 AND e.kind <> 'impression'
+           AND e.occurred_at >= now() - interval '6 hours'
+         ORDER BY e.occurred_at DESC, e.id DESC LIMIT $2",
+    )
+    .bind(session_id)
+    .bind(limit)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// Starts and completions for one person in one bucket of length and style.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FormatRow {
+    pub band: i32,
+    pub kind: String,
+    pub starts: i64,
+    pub completions: i64,
+    pub skips: i64,
+}
+
+const BAND_SQL: &str = "(CASE WHEN coalesce(r.duration_ms, 30000) < 20000 THEN 0
+      WHEN coalesce(r.duration_ms, 30000) < 35000 THEN 1
+      WHEN coalesce(r.duration_ms, 30000) < 50000 THEN 2
+      WHEN coalesce(r.duration_ms, 30000) < 70000 THEN 3 ELSE 4 END)";
+
+/// What the person started, finished and skipped in the last `days`, by length band and style.
+pub async fn format_counts(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    days: i32,
+) -> Result<Vec<FormatRow>, DbError> {
+    Ok(sqlx::query_as::<_, FormatRow>(&format!(
+        "SELECT {BAND_SQL} AS band, r.kind::text AS kind,
+                count(*) FILTER (WHERE e.kind = 'start') AS starts,
+                count(*) FILTER (WHERE e.kind = 'complete') AS completions,
+                count(*) FILTER (WHERE e.kind = 'skip') AS skips
+         FROM engagement_events e JOIN reels r ON r.id = e.reel_id
+         WHERE e.user_id = $1 AND e.kind IN ('start', 'complete', 'skip')
+           AND e.occurred_at >= now() - make_interval(days => $2)
+         GROUP BY 1, 2"
+    ))
+    .bind(user_id)
+    .bind(days)
     .fetch_all(conn)
     .await?)
 }
@@ -394,6 +476,8 @@ fn stats_column(kind: EngagementKind) -> &'static str {
         EngagementKind::Share => "shares",
         EngagementKind::NotRelevant => "not_relevant",
         EngagementKind::MoreLikeThis => "more_like_this",
+        EngagementKind::Useful => "useful",
+        EngagementKind::NotUseful => "not_useful",
     }
 }
 
@@ -792,6 +876,94 @@ pub async fn refresh_band_stats(conn: &mut PgConnection, tenant_id: Uuid) -> Res
     Ok(r.rows_affected())
 }
 
+/// Rebuild "people who finished this also finished that" from the last 90 days: cosine
+/// similarity of the two reels' sets of people, times `co / (co + 5)`, from three people up.
+pub async fn refresh_similarity(conn: &mut PgConnection, tenant_id: Uuid) -> Result<u64, DbError> {
+    sqlx::query("DELETE FROM reel_similarity WHERE tenant_id = $1")
+        .bind(tenant_id)
+        .execute(&mut *conn)
+        .await?;
+    let r = sqlx::query(
+        "WITH liked AS (
+           SELECT DISTINCT user_id, reel_id FROM engagement_events
+           WHERE tenant_id = $1 AND occurred_at >= now() - interval '90 days'
+             AND kind IN ('complete', 'save', 'share', 'more_like_this', 'rewatch', 'useful')
+         ),
+         size AS (SELECT reel_id, count(*) AS n FROM liked GROUP BY reel_id),
+         pairs AS (
+           SELECT a.reel_id, b.reel_id AS other_id, count(*) AS co
+           FROM liked a JOIN liked b ON b.user_id = a.user_id AND b.reel_id <> a.reel_id
+           GROUP BY a.reel_id, b.reel_id HAVING count(*) >= 3
+         )
+         INSERT INTO reel_similarity (tenant_id, reel_id, other_id, score, co_learners)
+         SELECT $1, p.reel_id, p.other_id,
+                least(1, (p.co / sqrt(sa.n::float8 * sb.n::float8)) * (p.co::float8 / (p.co + 5)))::real, p.co
+         FROM pairs p JOIN size sa ON sa.reel_id = p.reel_id JOIN size sb ON sb.reel_id = p.other_id",
+    )
+    .bind(tenant_id)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// Set each reel's trend: distinct people finishing it in practice in the last 24 hours against
+/// its daily average over 14 days. Needs three people in the day; scaled to 0..1.
+pub async fn refresh_trending(conn: &mut PgConnection, tenant_id: Uuid) -> Result<u64, DbError> {
+    sqlx::query("UPDATE reel_engagement_stats SET trend = 0 WHERE tenant_id = $1 AND trend <> 0")
+        .bind(tenant_id)
+        .execute(&mut *conn)
+        .await?;
+    let r = sqlx::query(
+        "WITH v AS (
+           SELECT reel_id,
+                  count(DISTINCT user_id) FILTER (WHERE occurred_at >= now() - interval '24 hours') AS day,
+                  count(DISTINCT (user_id, occurred_at::date)) / 14.0 AS base
+           FROM engagement_events
+           WHERE tenant_id = $1 AND kind = 'complete' AND session_id IS NOT NULL
+             AND occurred_at >= now() - interval '14 days'
+           GROUP BY reel_id
+         )
+         UPDATE reel_engagement_stats s
+         SET trend = least(1, greatest(0, (v.day - v.base) / (v.base + 2.0) / 1.5))::real
+         FROM v WHERE s.reel_id = v.reel_id AND v.day >= 3",
+    )
+    .bind(tenant_id)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// Store each person's best local hour: the start of their busiest two-hour stretch over the
+/// last 60 days, once they have ten starts. Reminders can then go out at that time.
+pub async fn refresh_best_hours(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    timezone: &str,
+) -> Result<u64, DbError> {
+    let r = sqlx::query(
+        "WITH h AS (
+           SELECT user_id, extract(hour FROM occurred_at AT TIME ZONE $2)::int AS hr, count(*) AS n
+           FROM engagement_events
+           WHERE tenant_id = $1 AND kind = 'start' AND occurred_at >= now() - interval '60 days'
+           GROUP BY 1, 2
+         ),
+         w AS (
+           SELECT a.user_id, a.hr, a.n + coalesce(b.n, 0) AS two, sum(a.n) OVER (PARTITION BY a.user_id) AS total
+           FROM h a LEFT JOIN h b ON b.user_id = a.user_id AND b.hr = (a.hr + 1) % 24
+         ),
+         best AS (
+           SELECT DISTINCT ON (user_id) user_id, hr FROM w WHERE total >= 10 ORDER BY user_id, two DESC, hr
+         )
+         UPDATE users u SET best_hour = best.hr FROM best
+         WHERE u.id = best.user_id AND u.best_hour IS DISTINCT FROM best.hr",
+    )
+    .bind(tenant_id)
+    .bind(timezone)
+    .execute(conn)
+    .await?;
+    Ok(r.rows_affected())
+}
+
 /// Reels created before tagging existed get their topic as a first tag, so tag interest
 /// covers the whole catalogue. Generated reels arrive tagged by the studio.
 pub async fn backfill_topic_tags(conn: &mut PgConnection, tenant_id: Uuid) -> Result<u64, DbError> {
@@ -847,6 +1019,7 @@ pub async fn reengage_candidates(
     away_hours: i32,
     max_per_day: i64,
     limit: i64,
+    local_hour: Option<i32>,
 ) -> Result<Vec<ReengageRow>, DbError> {
     Ok(sqlx::query_as::<_, ReengageRow>(
         "SELECT u.id AS user_id, u.delivery_channel AS channel FROM users u
@@ -858,6 +1031,8 @@ pub async fn reengage_candidates(
                 AND d.scheduled_for >= $2) < $4
            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.user_id = u.id AND d.kind IN ('reminder', 'nudge')
                 AND d.scheduled_for >= now() - make_interval(hours => greatest($3, 1)))
+           AND ($6::int IS NULL OR u.best_hour IS NULL
+                OR (($6 - u.best_hour + 24) % 24) IN (0, 23))
          ORDER BY u.last_seen_at NULLS FIRST
          LIMIT $5",
     )
@@ -866,6 +1041,7 @@ pub async fn reengage_candidates(
     .bind(away_hours)
     .bind(max_per_day)
     .bind(limit)
+    .bind(local_hour)
     .fetch_all(conn)
     .await?)
 }
