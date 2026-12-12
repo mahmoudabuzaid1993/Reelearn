@@ -5,9 +5,10 @@ import '../../../core/auth/session.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/providers.dart';
 
-final privacyProvider = FutureProvider<PrivacyStatement>(
-  (ref) => ref.watch(apiProvider).getPrivacy(),
-);
+final privacyProvider = FutureProvider<PrivacyStatement>((ref) {
+  ref.watch(signedInUserIdProvider);
+  return ref.watch(apiProvider).getPrivacy();
+});
 
 /// Applies a [MePatch] optimistically and reverts on failure.
 class SettingsController extends Notifier<AsyncValue<void>> {

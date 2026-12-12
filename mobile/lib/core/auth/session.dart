@@ -117,3 +117,12 @@ final meProvider = Provider<Me?>((ref) {
   final s = ref.watch(sessionProvider);
   return s is SignedIn ? s.me : null;
 });
+
+/// Who is signed in, or null. Data loaded for a person watches this, so a new
+/// sign-in never shows an answer (or an error) kept from before it.
+final signedInUserIdProvider = Provider<String?>(
+  (ref) => switch (ref.watch(sessionProvider)) {
+    SignedIn(:final me) => me.id,
+    _ => null,
+  },
+);

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/models/models.dart';
+import '../../../core/auth/session.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/providers.dart';
 
@@ -34,6 +35,7 @@ final libraryFilterProvider =
 /// filtering by topic chip happens client-side on `topic_name` since the
 /// learner payload carries names, not ids.
 final libraryProvider = FutureProvider<List<ReelCard>>((ref) async {
+  ref.watch(signedInUserIdProvider);
   final filter = ref.watch(libraryFilterProvider);
   final page = await ref.watch(apiProvider).getLibrary(
         query: filter.query,

@@ -99,7 +99,11 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
         backgroundColor: Brand.night,
         body: SafeArea(
           child: Center(
-            child: ErrorLine(error: state.error!, onRetry: controller.loadMore),
+            child: ErrorLine(
+              onDark: true,
+              error: state.error!,
+              onRetry: controller.loadMore,
+            ),
           ),
         ),
       );

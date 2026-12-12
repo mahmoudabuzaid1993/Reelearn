@@ -17,13 +17,33 @@ String errorMessage(AppLocalizations l, Object error) {
 
 /// Inline error line with a retry and a "copy request id" affordance.
 class ErrorLine extends StatelessWidget {
-  const ErrorLine({required this.error, this.onRetry, super.key});
+  const ErrorLine({
+    required this.error,
+    this.onRetry,
+    this.onDark = false,
+    super.key,
+  });
 
   final Object error;
   final VoidCallback? onRetry;
 
+  /// On the dark player the message sits on a light card so it stays readable.
+  final bool onDark;
+
   @override
   Widget build(BuildContext context) {
+    if (onDark) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Brand.paper,
+            borderRadius: BorderRadius.circular(Brand.radius),
+          ),
+          child: ErrorLine(error: error, onRetry: onRetry),
+        ),
+      );
+    }
     final l = AppLocalizations.of(context);
     final requestId = error is ApiError ? (error as ApiError).requestId : null;
     return Padding(

@@ -45,7 +45,12 @@ class PlayMemo {
 final playMemoProvider = StateProvider<PlayMemo>((_) => const PlayMemo());
 
 class PlayScreen extends ConsumerWidget {
-  const PlayScreen({super.key});
+  const PlayScreen({this.fromLaunch = false, super.key});
+
+  /// True when the app opened here by itself. With nothing left to play today
+  /// it then moves on (to practice when the company offers it, else to Today)
+  /// instead of showing an empty player.
+  final bool fromLaunch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,12 +65,20 @@ class PlayScreen extends ConsumerWidget {
         error: (e, _) => SafeArea(
           child: Center(
             child: ErrorLine(
+              onDark: true,
               error: e,
               onRetry: () => ref.invalidate(todayProvider),
             ),
           ),
         ),
         data: (p) {
+          if (fromLaunch && (p.isEmpty || p.isDone)) {
+            final next = p.practiceAvailable ? Routes.practice : Routes.today;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) context.go(next);
+            });
+            return const ColoredBox(color: Brand.night);
+          }
           if (p.isEmpty) {
             return SafeArea(
               child: Center(

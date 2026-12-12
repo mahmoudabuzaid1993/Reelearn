@@ -24,6 +24,9 @@ abstract final class Routes {
   static const welcome = '/welcome';
   static const today = '/today';
   static const play = '/today/play';
+
+  /// Where the app lands after launch or sign-in: straight into the reels.
+  static const launch = '$play?launch=1';
   static const done = '/today/done';
   static const practice = '/today/practice';
   static const topics = '/settings/topics';
@@ -66,7 +69,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             return loc == Routes.welcome ? null : Routes.welcome;
           }
           if (onAuth || loc == Routes.splash || loc == Routes.welcome) {
-            return Routes.today;
+            // Open on the reels, not on a menu. The player sends the person on
+            // to Today when there is nothing to play.
+            return Routes.launch;
           }
           if (Routes.managerOnly.contains(loc) && !me.isManager) {
             return Routes.today;
@@ -100,7 +105,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(path: Routes.welcome, builder: (_, __) => const WelcomeScreen()),
-      GoRoute(path: Routes.play, builder: (_, __) => const PlayScreen()),
+      GoRoute(
+        path: Routes.play,
+        builder: (_, state) => PlayScreen(
+          fromLaunch: state.uri.queryParameters['launch'] == '1',
+        ),
+      ),
       GoRoute(path: Routes.done, builder: (_, __) => const DoneScreen()),
       GoRoute(
         path: Routes.practice,
