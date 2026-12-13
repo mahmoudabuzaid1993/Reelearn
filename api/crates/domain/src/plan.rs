@@ -1,5 +1,8 @@
 //! Daily plan selection: the "minute" is computed, not browsed.
 //!
+//! Every item plays a reel. New reels come first, then reviews, which play their reel again
+//! before the question:
+//!
 //! 1. Due reviews (`memory_states.due_on <= today`), oldest due first, capped by the
 //!    tenant's `max_reviews_per_day`.
 //! 2. New published reels from the learner's group assignments that they have not
@@ -61,13 +64,14 @@ pub struct PlanItemSpec {
     pub interval_days: Option<i16>,
 }
 
-/// Rough seconds the plan takes: 30 s per reel, 10 s per question-only review.
+/// Rough seconds the plan takes: 30 s per reel, and the same for a review, which replays
+/// its reel before the question.
 pub fn estimated_seconds(items: &[PlanItemSpec]) -> i32 {
     items
         .iter()
         .map(|i| match i.kind {
             PlanItemKind::Reel => 30,
-            PlanItemKind::QuestionOnly => 10,
+            PlanItemKind::QuestionOnly => 30,
         })
         .sum()
 }
@@ -75,29 +79,7 @@ pub fn estimated_seconds(items: &[PlanItemSpec]) -> i32 {
 pub fn build_plan(input: &PlanInput) -> Vec<PlanItemSpec> {
     let mut items = Vec::new();
 
-    // 1. Reviews, oldest due first; ties broken by question id for determinism.
-    let mut reviews: Vec<&DueReview> = input
-        .due_reviews
-        .iter()
-        .filter(|r| r.due_on <= input.today)
-        .collect();
-    reviews.sort_by(|a, b| {
-        a.due_on
-            .cmp(&b.due_on)
-            .then(a.question_id.cmp(&b.question_id))
-    });
-    for r in reviews.into_iter().take(input.max_reviews_per_day) {
-        items.push(PlanItemSpec {
-            position: 0,
-            kind: PlanItemKind::QuestionOnly,
-            reason: PlanItemReason::Review,
-            reel_id: Some(r.reel_id),
-            question_id: Some(r.question_id),
-            interval_days: Some(r.interval_days),
-        });
-    }
-
-    // 2. New reels: mandatory first, then by publication order.
+    // 1. New reels: mandatory first, then by score and publication order.
     let total_cap = input.reels_per_day + usize::from(input.extra_reels_on);
     let mut candidates: Vec<&NewReelCandidate> = input.candidates.iter().collect();
     candidates.sort_by(|a, b| {
@@ -135,6 +117,29 @@ pub fn build_plan(input: &PlanInput) -> Vec<PlanItemSpec> {
             reel_id: Some(c.reel_id),
             question_id: c.question_id,
             interval_days: None,
+        });
+    }
+
+    // 2. Reviews, oldest due first; ties broken by question id for determinism. They follow
+    // the new reels, so the minute always opens on something new when there is anything new.
+    let mut reviews: Vec<&DueReview> = input
+        .due_reviews
+        .iter()
+        .filter(|r| r.due_on <= input.today)
+        .collect();
+    reviews.sort_by(|a, b| {
+        a.due_on
+            .cmp(&b.due_on)
+            .then(a.question_id.cmp(&b.question_id))
+    });
+    for r in reviews.into_iter().take(input.max_reviews_per_day) {
+        items.push(PlanItemSpec {
+            position: 0,
+            kind: PlanItemKind::QuestionOnly,
+            reason: PlanItemReason::Review,
+            reel_id: Some(r.reel_id),
+            question_id: Some(r.question_id),
+            interval_days: Some(r.interval_days),
         });
     }
 
@@ -213,15 +218,25 @@ mod tests {
         input.candidates = vec![cand(100, 1, 2, false, 1)];
         let items = build_plan(&input);
         assert_eq!(items.len(), 2);
-        assert_eq!(items[0].kind, PlanItemKind::QuestionOnly);
-        assert_eq!(items[0].reason, PlanItemReason::Review);
         assert_eq!(
-            items[0].question_id,
+            items[0].kind,
+            PlanItemKind::Reel,
+            "a new reel opens the minute"
+        );
+        assert_eq!(items[0].position, 0);
+        assert_eq!(items[1].kind, PlanItemKind::QuestionOnly);
+        assert_eq!(items[1].reason, PlanItemReason::Review);
+        assert_eq!(
+            items[1].question_id,
             Some(Uuid::from_u128(1)),
             "oldest due first"
         );
-        assert_eq!(items[0].interval_days, Some(10));
-        assert_eq!(items[1].kind, PlanItemKind::Reel);
+        assert_eq!(
+            items[1].reel_id,
+            Some(Uuid::from_u128(11)),
+            "a review carries its reel"
+        );
+        assert_eq!(items[1].interval_days, Some(10));
         assert_eq!(items[1].position, 1);
     }
 

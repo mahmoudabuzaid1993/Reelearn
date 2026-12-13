@@ -116,8 +116,47 @@ fn reel_ids(batch: &Value) -> Vec<String> {
         .as_array()
         .expect("items")
         .iter()
+        // New reels only: a review also carries its reel, which it plays again.
+        .filter(|i| i["kind"] == "reel")
         .filter_map(|i| i["reel"]["id"].as_str().map(str::to_string))
         .collect()
+}
+
+/// A review in a practice batch plays its reel again before the question.
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn reviews_in_practice_carry_their_reel(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    let admin = login(&app, NOURA).await;
+    let sara = login(&app, SARA).await;
+    let (s, v) = put(
+        &app,
+        "/admin/engine",
+        &admin,
+        json!({ "practice_outside_work_hours": true, "exploration_rate": 0.0, "review_every": 1 }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    // Give Sara something to review: a wrong answer on a question she has seen.
+    sqlx::query(
+        "INSERT INTO memory_states (user_id, question_id, tenant_id, due_on, reps, lapses, last_result, last_answered_at)
+         SELECT u.id, q.id, u.tenant_id, current_date, 1, 1, false, now()
+         FROM users u, questions q WHERE u.phone_e164 = $1
+         ORDER BY q.id LIMIT 1 ON CONFLICT DO NOTHING",
+    )
+    .bind(SARA)
+    .execute(&pool)
+    .await
+    .expect("memory");
+    let (s, batch) = get(&app, "/me/next?limit=4", &sara).await;
+    assert_eq!(s, StatusCode::OK, "{batch}");
+    let items = batch["items"].as_array().expect("items");
+    assert_eq!(items[0]["kind"], "reel", "a batch opens on a reel: {batch}");
+    let review = items
+        .iter()
+        .find(|i| i["kind"] == "question_only")
+        .unwrap_or_else(|| panic!("a review is interleaved: {batch}"));
+    assert!(review["reel"]["id"].is_string(), "{review}");
+    assert!(review["question"]["id"].is_string(), "{review}");
 }
 
 #[sqlx::test(migrations = "../../../db/migrations")]

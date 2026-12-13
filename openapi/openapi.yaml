@@ -1579,7 +1579,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         position: { type: integer }
-        kind: { type: string, enum: [reel, question_only] }
+        kind: { type: string, enum: [reel, question_only], description: "question_only is a review: it carries its reel, which plays again before the question" }
         reason: { type: string, enum: [shared, mandatory, followed, interest, similar, trending, popular, new, explore, assigned, catalog, review] }
         reason_detail: { type: [string, "null"], description: "Topic name, colleague's first name or cohort" }
         reel: { oneOf: [ { $ref: "#/components/schemas/ReelPlayable" }, { type: "null" } ] }
@@ -2253,7 +2253,7 @@ components:
             properties:
               id: { type: string, format: uuid }
               position: { type: integer }
-              kind: { type: string, enum: [reel, question_only] }
+              kind: { type: string, enum: [reel, question_only], description: "question_only is a review: it carries its reel, which plays again before the question. New reels come first in the plan" }
               reason: { type: string, enum: [new, review] }
               state: { type: string, enum: [pending, watched, answered] }
               reel: { oneOf: [ { $ref: "#/components/schemas/ReelPlayable" }, { type: "null" } ] }

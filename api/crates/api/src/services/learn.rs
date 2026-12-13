@@ -14,7 +14,7 @@ use reelearn_db::repos::{
 use reelearn_db::settings::{local_now, local_today, TenantSettings};
 use reelearn_db::{plans, TenantTx};
 use reelearn_domain::recall::{self, MemoryState};
-use reelearn_domain::{Channel, PlanItemKind, PlanItemReason, PlanItemState};
+use reelearn_domain::{Channel, PlanItemReason, PlanItemState};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -100,7 +100,8 @@ pub async fn build_today(
     };
     let estimated_seconds = items
         .iter()
-        .map(|i| if i.kind == PlanItemKind::Reel { 30 } else { 10 })
+        // A review replays its reel, so it takes as long as a new one.
+        .map(|_| 30)
         .sum();
     Ok(DailyPlan {
         id: materialized.plan.id,
@@ -133,11 +134,10 @@ async fn plan_item_view(
             .unwrap_or_default(),
         None => String::new(),
     };
-    let reel = match (&reel_row, item.kind) {
-        (Some(r), PlanItemKind::Reel) => {
-            Some(views::reel_playable(state, tx, &ctx.user, r, lang, &topic_name).await?)
-        }
-        _ => None,
+    // Every item plays a reel: a review shows its reel again before asking the question.
+    let reel = match &reel_row {
+        Some(r) => Some(views::reel_playable(state, tx, &ctx.user, r, lang, &topic_name).await?),
+        None => None,
     };
     let question = match item.question_id {
         Some(qid) => reels::question(tx.conn(), qid)

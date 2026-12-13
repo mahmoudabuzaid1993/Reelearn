@@ -164,6 +164,19 @@ List<StackCard> contentCards(List<PlanItem> items, {int firstUnit = 0}) {
       case PlanItemKind.questionOnly:
         final q = item.effectiveQuestion;
         if (q == null) continue;
+        // A review plays its reel again before the question, so the stack
+        // always moves reel to question. Without a reel it is the question alone.
+        final reviewReel = item.reel;
+        if (reviewReel != null) {
+          cards.add(
+            ReelStackCard(
+              item: item,
+              reel: reviewReel,
+              unitIndex: unit,
+              hasQuestion: true,
+            ),
+          );
+        }
         cards.add(
           QuestionStackCard(
             item: item,

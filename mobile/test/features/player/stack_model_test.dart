@@ -84,4 +84,17 @@ void main() {
     expect(cards.last.unitIndex, isNull);
     expect(nextUnitStart(cards, cards.length - 1), isNull);
   });
+
+  test('a review with its reel plays the reel, then asks the question', () {
+    final review = Fixtures.planItems
+        .firstWhere((i) => i.kind == PlanItemKind.questionOnly)
+        .copyWith(reel: Fixtures.reel1);
+    final cards = contentCards([review]);
+    expect(cards, hasLength(2));
+    expect(cards[0], isA<ReelStackCard>());
+    final question = cards[1] as QuestionStackCard;
+    expect(question.isReview, isTrue);
+    expect(question.unitIndex, (cards[0] as ReelStackCard).unitIndex);
+    expect((cards[0] as ReelStackCard).hasQuestion, isTrue);
+  });
 }

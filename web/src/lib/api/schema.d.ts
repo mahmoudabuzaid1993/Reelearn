@@ -4143,7 +4143,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             position: number;
-            /** @enum {string} */
+            /**
+             * @description question_only is a review: it carries its reel, which plays again before the question
+             * @enum {string}
+             */
             kind: "reel" | "question_only";
             /** @enum {string} */
             reason: "shared" | "mandatory" | "followed" | "interest" | "similar" | "trending" | "popular" | "new" | "explore" | "assigned" | "catalog" | "review";
@@ -4899,7 +4902,10 @@ export interface components {
                 /** Format: uuid */
                 id: string;
                 position: number;
-                /** @enum {string} */
+                /**
+                 * @description question_only is a review: it carries its reel, which plays again before the question. New reels come first in the plan
+                 * @enum {string}
+                 */
                 kind: "reel" | "question_only";
                 /** @enum {string} */
                 reason: "new" | "review";

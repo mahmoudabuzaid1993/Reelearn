@@ -406,13 +406,27 @@ pub async fn next(
         if es.review_every > 0 && (i + 1) % usize::from(es.review_every) == 0 {
             if let Some(m) = review_iter.next() {
                 if let Some(q) = reels::question(tx.conn(), m.question_id).await? {
+                    // A review plays its reel again before the question.
+                    let review_reel = match reels::find(tx.conn(), q.reel_id).await? {
+                        Some(r) => {
+                            let topic = topics::get(tx.conn(), r.topic_id)
+                                .await
+                                .map(|t| t.name)
+                                .unwrap_or_default();
+                            Some(
+                                views::reel_playable(state, tx, &ctx.user, &r, &lang, &topic)
+                                    .await?,
+                            )
+                        }
+                        None => None,
+                    };
                     items.push(NextItem {
                         id: Uuid::now_v7(),
                         position,
                         kind: PlanItemKind::QuestionOnly,
                         reason: "review".into(),
                         reason_detail: None,
-                        reel: None,
+                        reel: review_reel,
                         question: Some(views::question(&q, false)),
                         review_note: Some(recall::review_note(&MemoryState::from(m))),
                         ask_useful: false,
