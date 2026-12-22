@@ -14,6 +14,9 @@ class _Adapter implements HttpClientAdapter {
   _Adapter({required this.validToken});
   String validToken;
 
+  /// Paths that answer 404 even with a good token.
+  final Set<String> missing = {};
+
   /// Snapshots taken at fetch time: Dio reuses the same RequestOptions on a
   /// retry, so keeping the object would show the rewritten headers.
   final List<({String path, String? auth, Map<String, dynamic> headers})>
@@ -30,6 +33,9 @@ class _Adapter implements HttpClientAdapter {
       (path: options.path, auth: auth, headers: Map.of(options.headers)),
     );
     final ok = isPublicPath(options.path) || auth == 'Bearer $validToken';
+    if (ok && missing.contains(options.path)) {
+      return ResponseBody.fromString('{"status":404}', 404);
+    }
     return ResponseBody.fromString(
       ok
           ? jsonEncode({'ok': true})
@@ -66,6 +72,7 @@ void main() {
   late int refreshCalls;
   late bool sessionLost;
   late bool refreshShouldFail;
+  late bool refreshOffline;
 
   setUp(() {
     adapter = _Adapter(validToken: 'new');
@@ -79,6 +86,7 @@ void main() {
     refreshCalls = 0;
     sessionLost = false;
     refreshShouldFail = false;
+    refreshOffline = false;
     dio = Dio(
       BaseOptions(
         baseUrl: 'http://api.test/v1',
@@ -92,6 +100,12 @@ void main() {
         refreshCall: (rt) async {
           refreshCalls++;
           expect(rt, 'r1');
+          if (refreshOffline) {
+            throw DioException(
+              requestOptions: RequestOptions(path: '/auth/refresh'),
+              type: DioExceptionType.connectionError,
+            );
+          }
           if (refreshShouldFail) throw const ApiError(status: 401);
           return pair('new', 'r2');
         },
@@ -138,6 +152,34 @@ void main() {
     expect(refreshCalls, 1);
     expect(sessionLost, isTrue);
     expect(await tokens.read(), isNull);
+  });
+
+  test('a retry that fails surfaces its error and blocks nothing', () async {
+    adapter.missing.add('/me/gone');
+    await expectLater(
+      dio.get<dynamic>('/me/gone').timeout(const Duration(seconds: 2)),
+      throwsA(
+        isA<DioException>()
+            .having((e) => e.response?.statusCode, 'status', 404),
+      ),
+    );
+    final next = await dio.get<dynamic>('/me').timeout(
+          const Duration(seconds: 2),
+        );
+    expect(next.statusCode, 200);
+  });
+
+  test('no connection while refreshing keeps the person signed in', () async {
+    refreshOffline = true;
+    await expectLater(
+      dio.get<dynamic>('/me'),
+      throwsA(
+        isA<DioException>()
+            .having((e) => e.type, 'type', DioExceptionType.connectionError),
+      ),
+    );
+    expect(sessionLost, isFalse);
+    expect((await tokens.read())?.refreshToken, 'r1');
   });
 
   test('public auth paths carry no token and never refresh', () async {

@@ -53,7 +53,10 @@ class SessionNotifier extends Notifier<SessionState> {
     // Refresh the profile in the background; a failure keeps the cached one.
     try {
       final fresh = await ref.read(apiProvider).getMe();
-      await _tokens.write(stored.copyWith(user: fresh));
+      // The call may have renewed the tokens: saving the ones read before it
+      // would bring back a spent refresh token, which the server treats as theft.
+      final current = await _tokens.read();
+      if (current != null) await _tokens.write(current.copyWith(user: fresh));
       if (state is SignedIn) {
         state = SignedIn(fresh, needsWelcome: await _needsWelcome(fresh));
       }

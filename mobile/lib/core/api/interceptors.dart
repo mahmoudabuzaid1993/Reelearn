@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:uuid/uuid.dart';
 
 import '../auth/token_store.dart';
+import '../errors/app_error.dart';
 import 'models/models.dart';
 
 /// Paths that never carry a Bearer token and never trigger a refresh.
@@ -69,6 +70,16 @@ class AuthInterceptor extends QueuedInterceptor {
 
   static const _retriedKey = 'reelearn.retried';
 
+  /// The server refused the refresh token, as opposed to not being reachable.
+  static bool _rejected(Object e) {
+    final status = switch (e) {
+      DioException(:final response) => response?.statusCode,
+      ApiError(:final status) => status,
+      _ => null,
+    };
+    return status != null && status >= 400 && status < 500 && status != 429;
+  }
+
   @override
   Future<void> onRequest(
     RequestOptions options,
@@ -116,7 +127,12 @@ class AuthInterceptor extends QueuedInterceptor {
           ),
         );
         access = pair.accessToken;
-      } on Object {
+      } on Object catch (e) {
+        if (!_rejected(e)) {
+          // No connection or server trouble says nothing about the session.
+          handler.next(e is DioException ? e : err);
+          return;
+        }
         await tokens.clear();
         onSessionLost?.call();
         handler.next(err);
@@ -127,7 +143,10 @@ class AuthInterceptor extends QueuedInterceptor {
     try {
       req.headers['Authorization'] = 'Bearer $access';
       req.extra[_retriedKey] = true;
-      final response = await dio.fetch<dynamic>(req);
+      // Not through [dio]: a retry that failed would queue behind this very
+      // handler, and every later request would wait forever.
+      final bare = Dio(dio.options)..httpClientAdapter = dio.httpClientAdapter;
+      final response = await bare.fetch<dynamic>(req);
       handler.resolve(response);
     } on DioException catch (e) {
       handler.next(e);
