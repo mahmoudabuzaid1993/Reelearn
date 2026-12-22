@@ -662,6 +662,7 @@ pub struct ProgressTopic {
     pub topic_id: Uuid,
     pub name: String,
     pub recall_pct: i32,
+    pub reviewed: bool,
     pub next_review_on: Option<NaiveDate>,
 }
 
@@ -675,6 +676,8 @@ pub struct Milestone {
 #[derive(Debug, Serialize)]
 pub struct Progress {
     pub remembered_pct: i32,
+    /// False until a question has been asked a second time.
+    pub reviewed: bool,
     pub series: Vec<ProgressWeek>,
     pub by_topic: Vec<ProgressTopic>,
     pub milestones: Vec<Milestone>,

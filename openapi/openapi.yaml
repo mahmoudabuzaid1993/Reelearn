@@ -2287,11 +2287,12 @@ components:
         last_active_on: { type: [string, "null"], format: date }
     Progress:
       type: object
-      required: [remembered_pct, series, by_topic, milestones, stats]
+      required: [remembered_pct, reviewed, series, by_topic, milestones, stats]
       properties:
         remembered_pct: { type: integer }
+        reviewed: { type: boolean, description: "False until a question has been asked a second time; remembered_pct says nothing before that" }
         series: { type: array, items: { type: object, properties: { week: { type: string }, remembered_pct: { type: integer } } } }
-        by_topic: { type: array, items: { type: object, properties: { topic_id: { type: string, format: uuid }, name: { type: string }, recall_pct: { type: integer }, next_review_on: { type: [string, "null"], format: date } } } }
+        by_topic: { type: array, items: { type: object, properties: { topic_id: { type: string, format: uuid }, name: { type: string }, recall_pct: { type: integer }, reviewed: { type: boolean }, next_review_on: { type: [string, "null"], format: date } } } }
         milestones: { type: array, items: { type: object, properties: { key: { type: string }, label: { type: string }, reached: { type: boolean } } } }
         stats: { $ref: "#/components/schemas/UserStats" }
     TeamReadiness:

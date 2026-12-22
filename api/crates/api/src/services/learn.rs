@@ -428,6 +428,7 @@ pub async fn progress(tx: &mut TenantTx, ctx: &LearnerCtx) -> Result<Progress, A
     } else {
         0
     };
+    let reviewed_topics = learning::reviewed_topics(tx.conn(), ctx.user.id).await?;
     let series = learning::weekly_recall(tx.conn(), ctx.user.id, 8)
         .await?
         .into_iter()
@@ -460,6 +461,7 @@ pub async fn progress(tx: &mut TenantTx, ctx: &LearnerCtx) -> Result<Progress, A
             topic_id: t.id,
             name: t.name.clone(),
             recall_pct,
+            reviewed: recall_pct > 0 || reviewed_topics.contains(&t.id),
             next_review_on: m.and_then(|m| m.next_due_on),
         });
     }
@@ -488,6 +490,7 @@ pub async fn progress(tx: &mut TenantTx, ctx: &LearnerCtx) -> Result<Progress, A
     ];
     Ok(Progress {
         remembered_pct,
+        reviewed: remembered > 0 || !reviewed_topics.is_empty(),
         series,
         by_topic,
         milestones,

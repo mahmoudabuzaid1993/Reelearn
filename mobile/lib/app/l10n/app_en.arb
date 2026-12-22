@@ -260,6 +260,9 @@
       }
     }
   },
+  "firstReviewSoon": "Your first review is coming soon",
+  "firstReviewWhy": "We ask each question again later to see what stuck.",
+  "notReviewedYet": "Not reviewed yet",
   "weeklyTitle": "Week by week",
   "byTopicTitle": "By topic",
   "milestonesTitle": "Milestones",

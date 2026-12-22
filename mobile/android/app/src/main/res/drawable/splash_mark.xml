@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- brand/logo/reelearn-mark.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="60dp" android:height="148dp" android:viewportWidth="300" android:viewportHeight="740">
+    <group>
+        <path android:fillColor="#FF6257" android:pathData="M92,0 H208 A92,92 0 0 1 300,92 V648 A92,92 0 0 1 208,740 H92 A92,92 0 0 1 0,648 V92 A92,92 0 0 1 92,0 Z" />
+        <path android:pathData="M72,428 L130,490 L230,342" android:strokeColor="#FFFFFF" android:strokeWidth="88" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

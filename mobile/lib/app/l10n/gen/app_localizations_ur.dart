@@ -384,6 +384,16 @@ class AppLocalizationsUr extends AppLocalizations {
   }
 
   @override
+  String get firstReviewSoon => 'آپ کا پہلا جائزہ جلد آئے گا';
+
+  @override
+  String get firstReviewWhy =>
+      'ہم ہر سوال بعد میں دوبارہ پوچھتے ہیں تاکہ دیکھیں کیا یاد رہا۔';
+
+  @override
+  String get notReviewedYet => 'ابھی جائزہ نہیں ہوا';
+
+  @override
   String get weeklyTitle => 'ہفتہ بہ ہفتہ';
 
   @override

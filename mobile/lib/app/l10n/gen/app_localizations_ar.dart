@@ -379,6 +379,15 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get firstReviewSoon => 'مراجعتك الأولى قريبًا';
+
+  @override
+  String get firstReviewWhy => 'نعيد كل سؤال لاحقًا لنرى ما بقي في ذاكرتك.';
+
+  @override
+  String get notReviewedYet => 'لم يُراجَع بعد';
+
+  @override
   String get weeklyTitle => 'أسبوعًا بأسبوع';
 
   @override

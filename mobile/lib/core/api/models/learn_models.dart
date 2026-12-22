@@ -450,6 +450,7 @@ class TopicProgress {
     required this.name,
     required this.recallPct,
     this.nextReviewOn,
+    this.reviewed = true,
   });
 
   factory TopicProgress.fromJson(Json j) => TopicProgress(
@@ -457,6 +458,7 @@ class TopicProgress {
         name: asString(j, 'name'),
         recallPct: asInt(j, 'recall_pct'),
         nextReviewOn: asStringOrNull(j, 'next_review_on'),
+        reviewed: j['reviewed'] != false,
       );
 
   final String topicId;
@@ -464,11 +466,15 @@ class TopicProgress {
   final int recallPct;
   final String? nextReviewOn;
 
+  /// False until a question of the topic has been asked a second time.
+  final bool reviewed;
+
   Json toJson() => {
         'topic_id': topicId,
         'name': name,
         'recall_pct': recallPct,
         'next_review_on': nextReviewOn,
+        'reviewed': reviewed,
       };
 }
 
@@ -499,10 +505,12 @@ class Progress {
     required this.byTopic,
     required this.milestones,
     required this.stats,
+    this.reviewed = true,
   });
 
   factory Progress.fromJson(Json j) => Progress(
         rememberedPct: asInt(j, 'remembered_pct'),
+        reviewed: j['reviewed'] != false,
         series: asJsonList(j, 'series')
             .map(WeekPoint.fromJson)
             .toList(growable: false),
@@ -516,6 +524,10 @@ class Progress {
       );
 
   final int rememberedPct;
+
+  /// False until a question has been asked a second time; before that a
+  /// remembered share of 0 says nothing about the person.
+  final bool reviewed;
   final List<WeekPoint> series;
   final List<TopicProgress> byTopic;
   final List<Milestone> milestones;
@@ -523,6 +535,7 @@ class Progress {
 
   Json toJson() => {
         'remembered_pct': rememberedPct,
+        'reviewed': reviewed,
         'series': series.map((s) => s.toJson()).toList(),
         'by_topic': byTopic.map((t) => t.toJson()).toList(),
         'milestones': milestones.map((m) => m.toJson()).toList(),

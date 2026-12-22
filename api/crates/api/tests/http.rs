@@ -234,7 +234,7 @@ async fn today_answer_idempotency_and_recall(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../../db/migrations")]
 async fn watch_marks_item_and_progress_reads(pool: PgPool) {
-    let app = app(pool).await;
+    let app = app(pool.clone()).await;
     let token = login(&app, SARA).await;
     let (_, plan) = get(&app, "/me/today", &token).await;
     let reel_item = plan["items"]
@@ -259,6 +259,30 @@ async fn watch_marks_item_and_progress_reads(pool: PgPool) {
     assert_eq!(s, StatusCode::OK);
     assert!(progress["remembered_pct"].is_number());
     assert!(progress["stats"]["streak_current"].is_number());
+    assert_eq!(progress["reviewed"], true, "the demo learner has reviews");
+
+    // Forgetting everything in a review is a real 0 %; having had no review is not.
+    let sara = "(SELECT id FROM users WHERE phone_e164 = '+966500000010')";
+    for sql in [
+        format!("UPDATE memory_states SET reps = 0, last_result = false WHERE user_id = {sara}"),
+        format!("DELETE FROM user_topic_readiness WHERE user_id = {sara}"),
+    ] {
+        sqlx::query(&sql).execute(&pool).await.expect("forget");
+    }
+    let (_, progress) = get(&app, "/me/progress", &token).await;
+    assert_eq!(progress["remembered_pct"], 0);
+    assert_eq!(progress["reviewed"], true);
+    sqlx::query(&format!(
+        "DELETE FROM answers WHERE attempt_no > 1 AND user_id = {sara}"
+    ))
+    .execute(&pool)
+    .await
+    .expect("no reviews");
+    let (_, progress) = get(&app, "/me/progress", &token).await;
+    assert_eq!(progress["reviewed"], false);
+    for t in progress["by_topic"].as_array().expect("topics") {
+        assert_eq!(t["reviewed"], false, "{t}");
+    }
 }
 
 #[sqlx::test(migrations = "../../../db/migrations")]

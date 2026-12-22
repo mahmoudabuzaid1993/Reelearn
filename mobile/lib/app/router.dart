@@ -17,6 +17,7 @@ import '../features/today/presentation/today_screen.dart';
 import '../features/topics/presentation/my_profile_screen.dart';
 import '../features/topics/presentation/my_topics_screen.dart';
 import 'shell.dart';
+import 'theme.dart';
 
 abstract final class Routes {
   static const splash = '/splash';
@@ -150,6 +151,7 @@ class _Splash extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        body: Center(child: SizedBox.square(dimension: 24)),
+        // Same colour as the native launch screen, so opening never flashes.
+        backgroundColor: Brand.ink,
       );
 }

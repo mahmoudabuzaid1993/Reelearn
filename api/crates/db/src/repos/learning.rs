@@ -138,6 +138,17 @@ pub async fn memory_by_topic(
     .await?)
 }
 
+/// Topics where the person has answered some question more than once.
+pub async fn reviewed_topics(conn: &mut PgConnection, user_id: Uuid) -> Result<Vec<Uuid>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT DISTINCT r.topic_id FROM answers a JOIN reels r ON r.id = a.reel_id
+         WHERE a.user_id = $1 AND a.attempt_no > 1",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await?)
+}
+
 pub async fn remembered_count(conn: &mut PgConnection, user_id: Uuid) -> Result<i64, DbError> {
     Ok(sqlx::query_scalar(
         "SELECT count(*) FROM memory_states WHERE user_id = $1 AND reps >= 2 AND last_result",

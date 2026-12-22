@@ -39,6 +39,10 @@ class ProgressBody extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final text = Theme.of(context).textTheme;
     final p = progress;
+    final reviewDates = [
+      for (final t in p.byTopic)
+        if (t.nextReviewOn case final d?) d,
+    ]..sort();
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
@@ -48,13 +52,21 @@ class ProgressBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                l.rememberedHeadline(p.rememberedPct),
+                p.reviewed
+                    ? l.rememberedHeadline(p.rememberedPct)
+                    : l.firstReviewSoon,
                 key: const Key('remembered-headline'),
                 style: text.displaySmall?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
               Text(
-                l.rememberedCount(p.stats.rememberedCount),
+                p.reviewed
+                    ? l.rememberedCount(p.stats.rememberedCount)
+                    : reviewDates.isEmpty
+                        ? l.firstReviewWhy
+                        : l.nextReviewOn(
+                            formatIsoDate(context, reviewDates.first),
+                          ),
                 style: text.titleMedium?.copyWith(color: Brand.slate),
               ),
               const SizedBox(height: 12),
@@ -94,7 +106,13 @@ class ProgressBody extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(child: Text(t.name, style: text.titleMedium)),
-                        Text('${t.recallPct}%', style: text.titleMedium),
+                        if (t.reviewed)
+                          Text('${t.recallPct}%', style: text.titleMedium)
+                        else
+                          Text(
+                            l.notReviewedYet,
+                            style: text.bodySmall?.copyWith(color: Brand.slate),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 8),

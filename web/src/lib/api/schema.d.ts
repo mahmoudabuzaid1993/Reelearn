@@ -4954,6 +4954,8 @@ export interface components {
         };
         Progress: {
             remembered_pct: number;
+            /** @description False until a question has been asked a second time; remembered_pct says nothing before that */
+            reviewed: boolean;
             series: {
                 week?: string;
                 remembered_pct?: number;
@@ -4963,6 +4965,7 @@ export interface components {
                 topic_id?: string;
                 name?: string;
                 recall_pct?: number;
+                reviewed?: boolean;
                 /** Format: date */
                 next_review_on?: string | null;
             }[];

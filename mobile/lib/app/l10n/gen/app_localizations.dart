@@ -700,6 +700,24 @@ abstract class AppLocalizations {
   /// **'{count} things remembered'**
   String rememberedCount(int count);
 
+  /// No description provided for @firstReviewSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Your first review is coming soon'**
+  String get firstReviewSoon;
+
+  /// No description provided for @firstReviewWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'We ask each question again later to see what stuck.'**
+  String get firstReviewWhy;
+
+  /// No description provided for @notReviewedYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not reviewed yet'**
+  String get notReviewedYet;
+
   /// No description provided for @weeklyTitle.
   ///
   /// In en, this message translates to:

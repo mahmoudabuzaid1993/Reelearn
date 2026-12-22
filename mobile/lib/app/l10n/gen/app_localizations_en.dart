@@ -383,6 +383,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get firstReviewSoon => 'Your first review is coming soon';
+
+  @override
+  String get firstReviewWhy =>
+      'We ask each question again later to see what stuck.';
+
+  @override
+  String get notReviewedYet => 'Not reviewed yet';
+
+  @override
   String get weeklyTitle => 'Week by week';
 
   @override
