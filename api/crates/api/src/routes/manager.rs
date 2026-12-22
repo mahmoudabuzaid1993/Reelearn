@@ -35,7 +35,7 @@ async fn team(
     let ids: Vec<_> = members.iter().map(|m| m.id).collect();
     let readiness = stats::readiness_for_users(tx.conn(), &ids).await?;
     let last_active = stats::last_active_for_users(tx.conn(), &ids).await?;
-    let nudged: HashSet<_> = deliveries::nudged_on(tx.conn(), &ids, today)
+    let nudged: HashSet<_> = deliveries::nudged_on(tx.conn(), &ids, today, &tenant.timezone)
         .await?
         .into_iter()
         .collect();
@@ -149,7 +149,7 @@ async fn nudges(
         .copied()
         .filter(|id| team.contains(id))
         .collect();
-    let already: HashSet<_> = deliveries::nudged_on(tx.conn(), &targets, today)
+    let already: HashSet<_> = deliveries::nudged_on(tx.conn(), &targets, today, &tenant.timezone)
         .await?
         .into_iter()
         .collect();

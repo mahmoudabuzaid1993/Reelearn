@@ -412,7 +412,7 @@ async fn manager_sees_readiness_but_no_answers(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../../db/migrations")]
 async fn nudges_are_once_per_day(pool: PgPool) {
-    let app = app(pool).await;
+    let app = app(pool.clone()).await;
     let khalid = login(&app, KHALID).await;
     let (_, team) = get(&app, "/manager/team", &khalid).await;
     let sara_id = team["members"]
@@ -440,6 +440,26 @@ async fn nudges_are_once_per_day(pool: PgPool) {
     .await;
     assert_eq!(second["queued"], 0);
     assert_eq!(second["skipped_already_nudged"], 1);
+
+    // 22:30 UTC is already the next day in Riyadh; the once-a-day check goes by that day.
+    sqlx::query(
+        "UPDATE deliveries SET scheduled_for = '2026-03-01T22:30:00Z' WHERE kind = 'nudge'",
+    )
+    .execute(&pool)
+    .await
+    .expect("move the nudge");
+    let ids = [sara_id
+        .as_str()
+        .and_then(|s| s.parse().ok())
+        .expect("sara's id")];
+    let mut conn = pool.acquire().await.expect("connection");
+    for (day, found) in [("2026-03-01", 0), ("2026-03-02", 1)] {
+        let day = day.parse().expect("date");
+        let nudged = reelearn_db::repos::deliveries::nudged_on(&mut conn, &ids, day, "Asia/Riyadh")
+            .await
+            .expect("nudged");
+        assert_eq!(nudged.len(), found, "{day}");
+    }
 }
 
 #[sqlx::test(migrations = "../../../db/migrations")]

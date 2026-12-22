@@ -127,17 +127,19 @@ pub async fn mark_by_provider_ref(
         .rows_affected())
 }
 
-/// Was a nudge already scheduled for this user today (tenant-local day boundaries approximated by UTC day)?
+/// Was a nudge already scheduled for this user today (`day` is a date in `timezone`)?
 pub async fn nudged_on(
     conn: &mut PgConnection,
     user_ids: &[Uuid],
     day: NaiveDate,
+    timezone: &str,
 ) -> Result<Vec<Uuid>, DbError> {
     Ok(sqlx::query_scalar(
-        "SELECT DISTINCT user_id FROM deliveries WHERE user_id = ANY($1) AND kind = 'nudge' AND scheduled_for::date = $2 AND status <> 'cancelled'",
+        "SELECT DISTINCT user_id FROM deliveries WHERE user_id = ANY($1) AND kind = 'nudge' AND (scheduled_for AT TIME ZONE $3)::date = $2 AND status <> 'cancelled'",
     )
     .bind(user_ids)
     .bind(day)
+    .bind(timezone)
     .fetch_all(conn)
     .await?)
 }
