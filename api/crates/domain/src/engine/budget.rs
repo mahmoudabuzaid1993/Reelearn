@@ -89,7 +89,7 @@ mod tests {
     use crate::engine::Intensity;
 
     #[test]
-    fn gentle_has_no_practice_and_maximum_has_no_caps() {
+    fn gentle_has_no_practice_and_maximum_stops_for_the_day() {
         let g = budget(
             &EngineSettings::preset(Intensity::Gentle),
             Usage::default(),
@@ -100,15 +100,25 @@ mod tests {
         let m = budget(
             &EngineSettings::preset(Intensity::Maximum),
             Usage {
-                today_ms: 10 * 3_600_000,
-                session_ms: 3_600_000,
+                today_ms: 80 * 60_000,
+                session_ms: 80 * 60_000,
             },
             false,
             false,
         );
         assert!(m.open);
-        assert_eq!(m.remaining_today_s, None);
-        assert_eq!(m.break_every_s, None);
+        assert_eq!(m.remaining_today_s, Some(600));
+        assert_eq!(m.break_every_s, Some(1800));
+        let m = budget(
+            &EngineSettings::preset(Intensity::Maximum),
+            Usage {
+                today_ms: 90 * 60_000,
+                session_ms: 0,
+            },
+            false,
+            false,
+        );
+        assert!(!m.open);
     }
 
     #[test]

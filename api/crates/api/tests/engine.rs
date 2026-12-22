@@ -388,6 +388,27 @@ async fn people_follow_and_mute_topics_but_not_mandatory_ones(pool: PgPool) {
         .expect("row");
     assert_eq!(row["preference"], "mute");
 
+    // The only thing left to review is in the muted topic: it must not come back that way.
+    sqlx::query(
+        "DELETE FROM memory_states WHERE user_id = (SELECT id FROM users WHERE phone_e164 = $1)",
+    )
+    .bind(SARA)
+    .execute(&pool)
+    .await
+    .expect("clear");
+    let added = sqlx::query(
+        "INSERT INTO memory_states (tenant_id, user_id, question_id, due_on, interval_days, last_result, last_answered_at)
+         SELECT u.tenant_id, u.id, q.id, current_date, 1, false, now() - interval '9 days'
+         FROM users u, questions q JOIN reels r ON r.id = q.reel_id
+         WHERE u.phone_e164 = $1 AND r.topic_id = $2::uuid AND r.status = 'published'",
+    )
+    .bind(SARA)
+    .bind(&muted)
+    .execute(&pool)
+    .await
+    .expect("memories");
+    assert!(added.rows_affected() > 0, "the muted topic has a question");
+
     let (_, batch) = get(&app, "/me/next?limit=20", &sara).await;
     for item in batch["items"].as_array().expect("items") {
         if let Some(id) = item["reel"]["id"].as_str() {
@@ -525,7 +546,8 @@ async fn admins_tune_the_engine_and_read_insights(pool: PgPool) {
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{v}");
-    assert_eq!(v["settings"]["daily_minutes_cap"], 0);
+    assert_eq!(v["settings"]["daily_minutes_cap"], 90);
+    assert_eq!(v["settings"]["break_reminder_minutes"], 30);
     assert_eq!(v["settings"]["max_nudges_per_day"], 3);
     let (s, v) = put(
         &app,

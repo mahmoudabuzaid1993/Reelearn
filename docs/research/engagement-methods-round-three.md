@@ -45,7 +45,7 @@ A 50/50 test detects a difference of about 39 points with 50 people, 12 with 500
 
 ## Law
 
-On 17 December 2026 the European Commission [fined TikTok €1.91 billion](https://digital-strategy.ec.europa.eu/en/news/commission-fines-tiktok-eur191-billion-breaching-digital-services-act) under the Digital Services Act, naming infinite scroll, autoplay, short videos and highly personalised feeds. That duty covers very large public platforms, not a workplace app. The **Maximum** preset, with no cap and no pause card, resembles the design that was fined. The nearer risk is working time: pressured practice outside hours may count as work. A lawyer should confirm both.
+On 17 December 2026 the European Commission [fined TikTok €1.91 billion](https://digital-strategy.ec.europa.eu/en/news/commission-fines-tiktok-eur191-billion-breaching-digital-services-act) under the Digital Services Act, naming infinite scroll, autoplay, short videos and highly personalised feeds. That duty covers very large public platforms, not a workplace app. The **Maximum** preset resembled the design that was fined, so it now stops at 90 minutes a day and offers a pause every 30 minutes (our choice of numbers). The nearer risk is working time: pressured practice outside hours may count as work. A lawyer should confirm both.
 
 ## Licences
 

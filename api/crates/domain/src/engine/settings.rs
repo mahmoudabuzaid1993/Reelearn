@@ -344,9 +344,9 @@ impl EngineSettings {
                 social_proof: true,
                 peer_sharing: true,
                 continuous_enabled: true,
-                daily_minutes_cap: 0,
+                daily_minutes_cap: 90,
                 session_minutes_cap: 0,
-                break_reminder_minutes: 0,
+                break_reminder_minutes: 30,
                 practice_outside_work_hours: true,
                 max_nudges_per_day: 3,
                 reengage_after_hours: 4,
@@ -476,15 +476,18 @@ impl EngineSettings {
         }
     }
 
-    /// Read stored settings. A setting added after they were saved takes its value from the
-    /// preset the company chose, so an update never switches a new method off unnoticed.
+    /// Read stored settings. A company on a preset follows that preset, including later changes
+    /// to it (Maximum gained a daily limit in December 2026). Custom settings are kept as saved,
+    /// and a setting added since then starts from Balanced.
     pub fn from_stored(stored: &serde_json::Value) -> EngineSettings {
         let chosen = stored.get("intensity").and_then(|v| v.as_str());
-        let base = Intensity::PRESETS
+        if let Some(p) = Intensity::PRESETS
             .into_iter()
             .find(|p| Some(p.as_str()) == chosen)
-            .unwrap_or(Intensity::Balanced);
-        let preset = EngineSettings::preset(base);
+        {
+            return EngineSettings::preset(p);
+        }
+        let preset = EngineSettings::preset(Intensity::Balanced);
         let filled = serde_json::to_value(&preset).ok().map(|mut v| {
             fill(&mut v, stored);
             v
@@ -590,7 +593,14 @@ mod tests {
         let m = EngineSettings::preset(Intensity::Maximum);
         assert!(!g.continuous_enabled && b.continuous_enabled);
         assert!(b.daily_minutes_cap < i.daily_minutes_cap);
-        assert_eq!(m.daily_minutes_cap, 0, "maximum has no daily cap");
+        assert!(i.daily_minutes_cap < m.daily_minutes_cap);
+        for p in [&b, &i, &m] {
+            assert!(p.daily_minutes_cap > 0, "every preset has a daily limit");
+            assert!(
+                p.break_reminder_minutes > 0,
+                "every preset has a pause card"
+            );
+        }
         assert!(g.max_nudges_per_day <= b.max_nudges_per_day);
         assert!(i.max_nudges_per_day < m.max_nudges_per_day);
         assert!(b.weights.completion < m.weights.completion);
@@ -640,6 +650,19 @@ mod tests {
             old.as_object_mut().expect("s").remove("min_correct_rate");
             assert_eq!(EngineSettings::from_stored(&old), EngineSettings::preset(p));
         }
+        // Saved when Maximum had no limits: the limits apply now.
+        let mut old =
+            serde_json::to_value(EngineSettings::preset(Intensity::Maximum)).expect("json");
+        old["daily_minutes_cap"] = 0.into();
+        old["break_reminder_minutes"] = 0.into();
+        let now = EngineSettings::from_stored(&old);
+        assert_eq!(
+            (now.daily_minutes_cap, now.break_reminder_minutes),
+            (90, 30)
+        );
+        // A company that chose no limit by hand keeps it.
+        old["intensity"] = "custom".into();
+        assert_eq!(EngineSettings::from_stored(&old).daily_minutes_cap, 0);
         let edited = EngineSettings::from_stored(
             &serde_json::json!({ "intensity": "custom", "weights": { "save": 2.0, "session": 0.0 } }),
         );

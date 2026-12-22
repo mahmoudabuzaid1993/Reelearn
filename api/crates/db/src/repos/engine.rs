@@ -819,6 +819,7 @@ impl From<&WeakMemoryRow> for reelearn_domain::recall::MemoryState {
 /// Questions worth a look in practice: wrong last time, or due within three days.
 /// `any_age` returns everything the person has answered, least recently answered first, for
 /// the draw by predicted forgetting; otherwise what was wrong or falls due within three days.
+/// Topics the person muted are left out, unless they are mandatory.
 pub async fn weak_memories(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -832,6 +833,11 @@ pub async fn weak_memories(
          JOIN reels r ON r.id = q.reel_id AND r.status = 'published'
          WHERE m.user_id = $1 AND ($3 OR m.last_result = false OR m.due_on <= $2 + 3)
            AND (m.last_answered_at IS NULL OR m.last_answered_at < now() - interval '6 hours')
+           AND NOT EXISTS (SELECT 1 FROM user_topic_affinity a JOIN topics t ON t.id = a.topic_id
+                           WHERE a.user_id = m.user_id AND a.topic_id = r.topic_id
+                             AND a.preference = 'mute' AND NOT t.is_mandatory
+                             AND NOT EXISTS (SELECT 1 FROM topic_assignments ta JOIN group_members gm ON gm.group_id = ta.group_id
+                                             WHERE gm.user_id = m.user_id AND ta.topic_id = t.id AND ta.is_mandatory))
          ORDER BY CASE WHEN $3 THEN m.last_answered_at END NULLS FIRST, (m.last_result = false) DESC, m.due_on, m.question_id
          LIMIT $4",
     )

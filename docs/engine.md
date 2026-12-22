@@ -90,7 +90,7 @@ The scale factors put every term on roughly 0 to 1, so the weights read as relat
 2. **Exploration.** In each slot, with probability `exploration_rate`, the best reel with fewer than 30 impressions is chosen by an upper-confidence bonus `√(ln N / (n + 1))`. A person with no interest history gets 2.5 times the rate for their first 20 items. The draw is seeded by person, session and position, so a request ranks the same way twice.
 3. **Diversity.** No more than `max_same_topic_in_row` reels of one topic in a row. On top of that hard rule, each reel of a topic already in the batch multiplies the next one's score by `topic_fatigue` (0.85 by default; 1 switches it off). Mandatory reels are never discounted.
 4. **Reviews.** Every `review_every` reels, a question answered before, after its reel plays again. With `review_by_forgetting` on it is drawn with weight 1 − predicted recall (FSRS-6 curve; nothing above 95 %). Off, it is one the person got wrong or that is due within three days.
-5. **Muted topics** are dropped unless mandatory.
+5. **Muted topics** are dropped unless mandatory, from the review questions too.
 
 The daily plan uses the same value model to order its new reels after mandatory ones. Its caps are unchanged; with `review_by_forgetting` on, the due review most likely forgotten comes first.
 
@@ -119,9 +119,9 @@ Presets are our choices; editing any value makes the settings **Custom**.
 | Setting | Gentle | Balanced (default) | Intense | Maximum | Range |
 |---|---|---|---|---|---|
 | Practice after the minute | off | on | on | on | |
-| Practice minutes a day | n/a | 15 | 45 | no cap | 0 to 240 (0 = no cap) |
+| Practice minutes a day | n/a | 15 | 45 | 90 | 0 to 240 (0 = no cap) |
 | Minutes a session | n/a | 10 | 20 | no cap | 0 to 240 |
-| Pause suggestion every | n/a | 10 min | 20 min | never | 0 to 120 |
+| Pause suggestion every | n/a | 10 min | 20 min | 30 min | 0 to 120 |
 | Practice outside work hours | no | no | yes | yes | |
 | Reminders a day | 1 | 1 | 2 | 3 | 0 to 6 |
 | Remind after hours away | never | 24 | 8 | 4 | 0 to 72 |
@@ -148,7 +148,7 @@ Admins use **Learning engine** in the console, or the API directly:
 
 Every change is in the audit log with the before and after values.
 
-A setting added after a company saved its page takes its value from the preset that company chose, so an update never switches a new method off unnoticed (`EngineSettings::from_stored`).
+A company on a preset follows that preset, including later changes to it. Custom settings stay as saved, and a setting added since then starts from Balanced (`EngineSettings::from_stored`).
 
 ## 7. Guardrails that are not tunable
 
@@ -160,7 +160,7 @@ A setting added after a company saved its page takes its value from the preset t
 - **Reminders only inside delivery windows**, only for people with reminders on, never more than the company's daily number, and never within the "remind after" interval of the last one.
 - **No emotion inference.** The EU AI Act (Article 5(1)(f)) bans inferring emotions at work, and attention monitoring is given as an example. Nothing here reads mood or attention.
 - **No variable rewards.** This is Reelearn's own choice. The AI Act does not name them; regulators discuss them as manipulative design.
-- **The Maximum preset** (no caps, no pause card, practice outside work hours, three reminders a day) matches what the European Commission objected to against TikTok, which it fined €1.91 billion on 17 December 2026. Those rules bind very large public platforms and do not bind a workplace learning app for adults, but a company choosing Maximum should know.
+- **The Maximum preset** had no daily limit and no pause card until December 2026. That was close to what the European Commission objected to against TikTok, which it fined €1.91 billion on 17 December 2026. Those rules bind very large public platforms and do not bind a workplace learning app for adults, but Maximum now stops at 90 minutes a day and offers a pause every 30. It still has no limit on one session, allows practice outside work hours and sends up to three reminders a day. A company can remove the limits only by editing them itself, which makes its settings Custom.
 
 ## 8. Insights
 

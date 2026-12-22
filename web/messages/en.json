@@ -920,7 +920,7 @@
       },
       "maximum": {
         "name": "Maximum",
-        "hint": "No practice caps, strongest engagement weights, three reminders a day."
+        "hint": "The longest practice, strongest engagement weights, three reminders a day."
       },
       "custom": {
         "name": "Custom"
