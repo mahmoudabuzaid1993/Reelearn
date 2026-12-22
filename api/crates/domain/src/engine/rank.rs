@@ -18,6 +18,7 @@
 //! The scale factors put every term on roughly 0..1 for a typical reel, so the weights read
 //! as relative importance. They are our choices; see `docs/engine.md`.
 
+use super::elo;
 use super::rng::SplitMix64;
 use super::settings::EngineSettings;
 use super::signals::{band_of, Preference, DURATION_BANDS};
@@ -43,7 +44,6 @@ const PRIOR_SKIP: f32 = 0.12;
 const PRIOR_SAVE: f32 = 0.05;
 const PRIOR_SHARE: f32 = 0.02;
 const PRIOR_NOT_RELEVANT: f32 = 0.02;
-const PRIOR_CORRECT: f32 = 0.7;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ItemStats {
@@ -83,13 +83,15 @@ pub fn smooth(k: u32, n: u32, prior: f32, m: f32) -> f32 {
     (k as f32 + prior * m) / (n as f32 + m)
 }
 
-fn logit(p: f32) -> f32 {
-    let p = p.clamp(0.01, 0.99);
-    (p / (1.0 - p)).ln()
-}
-
-fn sigmoid(x: f32) -> f32 {
-    1.0 / (1.0 + (-x).exp())
+/// 1 inside the band of answer rates where practice teaches most, falling to 0 at 30 points
+/// outside it. The band is set for four options and moved for other counts, so that it stands
+/// for the same share of people who really know the answer.
+pub fn challenge(p_correct: f32, min_rate: f32, max_rate: f32, options: u8) -> f32 {
+    let g = elo::guess_rate(options);
+    let adjusted = |rate: f32| g + (1.0 - g) * ((rate - 0.25) / 0.75).clamp(0.0, 1.0);
+    let (lo, hi) = (adjusted(min_rate.min(max_rate)), adjusted(max_rate));
+    let outside = (lo - p_correct).max(p_correct - hi).max(0.0);
+    (1.0 - (outside / 0.3).powi(2)).max(0.0)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -108,6 +110,10 @@ pub struct RankCandidate {
     /// 1 (easy) to 5 (hard), from the studio pipeline.
     pub difficulty: Option<i16>,
     pub has_question: bool,
+    /// Answer options of the question, for the guessing correction.
+    pub options: u8,
+    /// The question's Elo rating once people have answered it since ratings began.
+    pub elo: Option<f32>,
     pub stats: ItemStats,
     /// 0..1: how much the person's location, job and team engaged with it this week.
     pub cohort_popularity: f32,
@@ -135,6 +141,8 @@ pub struct UserProfile {
     pub tag_interest: HashMap<String, f32>,
     pub answers: u32,
     pub answers_correct: u32,
+    /// The person's Elo ability, once they have answered since ratings began.
+    pub ability: Option<f32>,
     /// How many interest signals the person has given in total (topics).
     pub signals: u32,
     /// Interest per topic from the last few reels of this session; positive after a finish or
@@ -180,9 +188,10 @@ impl UserProfile {
         }
     }
 
-    /// The person's answer rate, pulled toward 70 % until there is evidence.
+    /// The person's rating, or a starting value from their answer rate.
     pub fn ability(&self) -> f32 {
-        smooth(self.answers_correct, self.answers, PRIOR_CORRECT, 10.0)
+        self.ability
+            .unwrap_or_else(|| elo::start_ability(self.answers, self.answers_correct))
     }
 
     pub fn preference(&self, topic_id: Uuid) -> Option<Preference> {
@@ -334,13 +343,10 @@ pub fn predict(c: &RankCandidate, user: &UserProfile, ctx: &RankContext<'_>) -> 
         .clamp(0.0, 1.0),
     };
     let p_correct = c.has_question.then(|| {
-        // Difficulty sets the prior until 8 answers exist; ability shifts it in logit space.
-        let prior = match c.difficulty {
-            Some(d) => (0.9 - 0.08 * f32::from(d.clamp(1, 5))).clamp(0.3, 0.95),
-            None => PRIOR_CORRECT,
-        };
-        let item = smooth(s.answers_correct, s.answers, prior, 8.0);
-        sigmoid(logit(item) + logit(user.ability()) - logit(PRIOR_CORRECT))
+        let difficulty = c.elo.unwrap_or_else(|| {
+            elo::start_difficulty(s.answers, s.answers_correct, c.difficulty, c.options)
+        });
+        elo::p_correct(user.ability(), difficulty, c.options)
     });
     Predictions {
         p_complete,
@@ -362,10 +368,16 @@ pub fn score(
 ) -> (ScoreBreakdown, Predictions) {
     let p = predict(c, user, ctx);
     let w = &ctx.settings.weights;
-    let target = ctx.settings.target_correct_rate;
     let challenge = p
         .p_correct
-        .map(|pc| (1.0 - ((pc - target) / 0.3).powi(2)).max(0.0))
+        .map(|pc| {
+            challenge(
+                pc,
+                ctx.settings.min_correct_rate,
+                ctx.settings.target_correct_rate,
+                c.options,
+            )
+        })
         .unwrap_or(0.0);
     let urgency = if c.mandatory {
         let soon = c
@@ -651,6 +663,8 @@ mod tests {
             deadline: None,
             difficulty: None,
             has_question: true,
+            options: 4,
+            elo: None,
             stats: ItemStats::default(),
             cohort_popularity: 0.0,
             completed_before: false,
@@ -1013,5 +1027,16 @@ mod tests {
             .map(|r| r.topic_id.as_u128())
             .collect();
         assert_eq!(order, vec![1, 1, 1, 2], "off: plain score order");
+    }
+
+    #[test]
+    fn the_answer_rate_band_is_flat_and_corrected_for_guessing() {
+        assert_eq!(challenge(0.7, 0.7, 0.85, 4), 1.0);
+        assert_eq!(challenge(0.85, 0.7, 0.85, 4), 1.0);
+        assert!(challenge(0.97, 0.7, 0.85, 4) < 1.0);
+        assert!(challenge(0.5, 0.7, 0.85, 4) < challenge(0.6, 0.7, 0.85, 4));
+        // With two options half the people who do not know still get it right.
+        assert!(challenge(0.7, 0.7, 0.85, 2) < 1.0);
+        assert_eq!(challenge(0.89, 0.7, 0.85, 2), 1.0);
     }
 }

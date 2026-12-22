@@ -3,7 +3,7 @@
 //! Every item plays a reel. New reels come first, then reviews, which play their reel again
 //! before the question:
 //!
-//! 1. Due reviews (`memory_states.due_on <= today`), oldest due first, capped by the
+//! 1. Due reviews (`memory_states.due_on <= today`), most likely forgotten first, capped by the
 //!    tenant's `max_reviews_per_day`.
 //! 2. New published reels from the learner's group assignments that they have not
 //!    seen, each assignment contributing at most its `reels_per_day`, the whole plan
@@ -25,6 +25,9 @@ pub struct DueReview {
     pub reel_id: Uuid,
     pub due_on: NaiveDate,
     pub interval_days: i16,
+    /// Chance in thousandths that it has been forgotten; the highest is asked first. 0 for
+    /// all of them keeps the order by due date.
+    pub forgotten: u16,
 }
 
 /// A published, unseen reel reachable through one of the learner's assignments.
@@ -120,7 +123,7 @@ pub fn build_plan(input: &PlanInput) -> Vec<PlanItemSpec> {
         });
     }
 
-    // 2. Reviews, oldest due first; ties broken by question id for determinism. They follow
+    // 2. Reviews, most likely forgotten first, then oldest due; ties broken by question id for determinism. They follow
     // the new reels, so the minute always opens on something new when there is anything new.
     let mut reviews: Vec<&DueReview> = input
         .due_reviews
@@ -128,8 +131,9 @@ pub fn build_plan(input: &PlanInput) -> Vec<PlanItemSpec> {
         .filter(|r| r.due_on <= input.today)
         .collect();
     reviews.sort_by(|a, b| {
-        a.due_on
-            .cmp(&b.due_on)
+        b.forgotten
+            .cmp(&a.forgotten)
+            .then(a.due_on.cmp(&b.due_on))
             .then(a.question_id.cmp(&b.question_id))
     });
     for r in reviews.into_iter().take(input.max_reviews_per_day) {
@@ -201,18 +205,21 @@ mod tests {
                 reel_id: Uuid::from_u128(12),
                 due_on: d(19),
                 interval_days: 3,
+                forgotten: 0,
             },
             DueReview {
                 question_id: Uuid::from_u128(1),
                 reel_id: Uuid::from_u128(11),
                 due_on: d(10),
                 interval_days: 10,
+                forgotten: 0,
             },
             DueReview {
                 question_id: Uuid::from_u128(3),
                 reel_id: Uuid::from_u128(13),
                 due_on: d(25),
                 interval_days: 30,
+                forgotten: 0,
             },
         ];
         input.candidates = vec![cand(100, 1, 2, false, 1)];
@@ -248,6 +255,7 @@ mod tests {
             reel_id: Uuid::from_u128(13),
             due_on: d(25),
             interval_days: 30,
+            forgotten: 0,
         }];
         assert!(build_plan(&input).is_empty());
     }
@@ -339,5 +347,20 @@ mod tests {
                 Uuid::from_u128(101)
             ]
         );
+    }
+
+    #[test]
+    fn the_review_most_likely_forgotten_is_asked_first() {
+        let review = |q: u128, due: u32, forgotten: u16| DueReview {
+            question_id: Uuid::from_u128(q),
+            reel_id: Uuid::from_u128(q + 10),
+            due_on: d(due),
+            interval_days: 3,
+            forgotten,
+        };
+        let mut input = base_input();
+        input.due_reviews = vec![review(1, 10, 120), review(2, 19, 640)];
+        let items = build_plan(&input);
+        assert_eq!(items[0].question_id, Some(Uuid::from_u128(2)));
     }
 }

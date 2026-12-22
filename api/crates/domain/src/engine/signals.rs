@@ -71,6 +71,8 @@ pub fn interest_delta(kind: EngagementKind) -> f32 {
         // The person's answer to "was this useful for your work?".
         EngagementKind::Useful => 2.0,
         EngagementKind::NotUseful => -2.0,
+        // Only when the person stayed for less than their own usual share of a reel.
+        EngagementKind::Partial => -0.2,
     }
 }
 

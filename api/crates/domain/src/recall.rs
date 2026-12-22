@@ -102,6 +102,45 @@ fn grow_interval(previous: i16, ease: f32) -> i16 {
     capped as i16
 }
 
+/// Chance (0..1) that the answer is still remembered `days` after it was last given.
+///
+/// The FSRS-6 forgetting curve with its default shape (open-spaced-repetition): 90 % at one
+/// "strength" in days, then a long slow tail. Strength starts near FSRS's defaults, about
+/// 2.3 days after a first right answer and 0.2 after a wrong one, and otherwise follows the
+/// scheduled interval, shorter for a question that was forgotten before (our choice).
+/// Used to order reviews, never shown to anyone.
+pub fn predicted_recall(state: &MemoryState, days: f32) -> f32 {
+    const DECAY: f32 = 0.1542;
+    let strength = if state.last_result == Some(false) {
+        0.2
+    } else {
+        f32::from(state.interval_days).max(2.3) / (1.0 + 0.3 * f32::from(state.lapses.max(0)))
+    };
+    let factor = 0.9_f32.powf(-1.0 / DECAY) - 1.0;
+    (1.0 + factor * days.max(0.0) / strength).powf(-DECAY)
+}
+
+/// Reviews more certain than this to be remembered are not worth asking yet.
+pub const RECALL_CEILING: f32 = 0.95;
+
+/// Pick `n` of the given recall chances without repeats, each drawn with weight `1 − recall`:
+/// the policy that cut forgetting by 40 % against easiest-first in a randomised trial
+/// (Upadhyay et al., npj Science of Learning 2021). `uniform` supplies numbers in 0..1.
+pub fn draw_by_forgetting(
+    recall: &[f32],
+    n: usize,
+    mut uniform: impl FnMut() -> f32,
+) -> Vec<usize> {
+    let mut keyed: Vec<(f32, usize)> = recall
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| **p < RECALL_CEILING)
+        .map(|(i, p)| (uniform().max(1e-6).ln() / (1.0 - p), i))
+        .collect();
+    keyed.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    keyed.into_iter().take(n).map(|(_, i)| i).collect()
+}
+
 /// Human line for a review item: "Asked again · day 10".
 pub fn review_note(state: &MemoryState) -> String {
     format!("Asked again · day {}", state.interval_days.max(1))
@@ -245,5 +284,44 @@ mod tests {
             ..MemoryState::fresh(d(2026, 1, 1))
         };
         assert_eq!(review_note(&s), "Asked again · day 10");
+    }
+
+    #[test]
+    fn recall_fades_with_time_lapses_and_wrong_answers() {
+        let mut s = MemoryState::fresh(d(2026, 10, 1));
+        s.interval_days = 10;
+        s.last_result = Some(true);
+        assert!((predicted_recall(&s, 0.0) - 1.0).abs() < 1e-6);
+        assert!((predicted_recall(&s, 10.0) - 0.9).abs() < 1e-4);
+        assert!(predicted_recall(&s, 30.0) < predicted_recall(&s, 10.0));
+        let mut lapsed = s.clone();
+        lapsed.lapses = 2;
+        assert!(predicted_recall(&lapsed, 10.0) < predicted_recall(&s, 10.0));
+        s.last_result = Some(false);
+        assert!(predicted_recall(&s, 1.0) < 0.8);
+        // FSRS-6 defaults: 67 % thirty days after one right answer, 66 % three after a wrong one.
+        assert!((predicted_recall(&s, 3.0) - 0.66).abs() < 0.02);
+        s.interval_days = 1;
+        s.last_result = Some(true);
+        assert!((predicted_recall(&s, 30.0) - 0.67).abs() < 0.02);
+    }
+
+    #[test]
+    fn the_draw_prefers_what_is_forgotten_and_skips_what_is_certain() {
+        let mut rng = crate::engine::rng::SplitMix64::from_parts(&[3]);
+        let recall = [0.9, 0.3, 0.99];
+        let mut first = [0; 3];
+        for _ in 0..2000 {
+            let picked = draw_by_forgetting(&recall, 3, || rng.next_f32());
+            assert_eq!(
+                picked.len(),
+                2,
+                "no repeats, and the certain one is left out"
+            );
+            first[picked[0]] += 1;
+        }
+        // Weights 0.1 and 0.7: the forgotten one should lead 7 times in 8.
+        assert!((1650..1850).contains(&first[1]), "{first:?}");
+        assert_eq!(first[2], 0);
     }
 }

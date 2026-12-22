@@ -62,6 +62,41 @@ pub async fn due_admin(conn: &mut PgConnection, limit: i64) -> Result<Vec<Delive
         .await?)
 }
 
+/// The wordings of a person's latest reminders, newest first, and how many reminders they were
+/// sent in all.
+pub async fn reminder_history(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<(Vec<String>, i64), DbError> {
+    let sent: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM deliveries WHERE user_id = $1 AND kind = 'reminder' AND status <> 'scheduled'",
+    )
+    .bind(user_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let recent = sqlx::query_scalar(
+        "SELECT template FROM deliveries WHERE user_id = $1 AND kind = 'reminder' AND template IS NOT NULL
+         ORDER BY scheduled_for DESC LIMIT 20",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await?;
+    Ok((recent, sent))
+}
+
+pub async fn set_template(
+    conn: &mut PgConnection,
+    id: Uuid,
+    template: &str,
+) -> Result<(), DbError> {
+    sqlx::query("UPDATE deliveries SET template = $2 WHERE id = $1")
+        .bind(id)
+        .bind(template)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub async fn mark(
     conn: &mut PgConnection,
     id: Uuid,

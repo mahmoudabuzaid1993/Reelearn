@@ -812,7 +812,7 @@ export interface paths {
                             /** Format: uuid */
                             reel_id: string;
                             /** @enum {string} */
-                            kind: "start" | "skip" | "rewatch" | "not_relevant" | "more_like_this" | "useful" | "not_useful";
+                            kind: "start" | "skip" | "rewatch" | "not_relevant" | "more_like_this" | "useful" | "not_useful" | "partial";
                             watched_ms?: number | null;
                             position?: number | null;
                         }[];
@@ -3979,6 +3979,11 @@ export interface components {
             /** @description Each reel of a topic already in the batch multiplies the next one's score by this; 1 = off */
             topic_fatigue: number;
             review_every: number;
+            /** @description Choose reviews by how likely they are to have been forgotten, instead of by due date */
+            review_by_forgetting: boolean;
+            /** @description Lower edge of the answer-rate band the engine aims for; at most target_correct_rate */
+            min_correct_rate: number;
+            /** @description Upper edge of the answer-rate band the engine aims for */
             target_correct_rate: number;
             open_catalog: boolean;
             social_proof: boolean;
@@ -4165,6 +4170,8 @@ export interface components {
             budget: components["schemas"]["PracticeBudget"];
             autoplay_next: boolean;
             peer_sharing: boolean;
+            /** @description Whether the phone may move loaded reels behind others after a quick skip; false when the person switched personalisation off */
+            adapt_on_device: boolean;
         };
         MyInterests: {
             personalized: boolean;

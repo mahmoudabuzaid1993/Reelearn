@@ -61,6 +61,7 @@ async fn send_otp(ctx: &Ctx, payload: &serde_json::Value) -> Result<JobOutcome, 
             purpose: "otp",
             language: s(payload, "language").unwrap_or_else(|| "ar".into()),
             params: vec![code.clone()],
+            variant: 0,
         };
         let body = format!("Your Reelearn code is {code}. It expires in {minutes} minutes. · رمز دخولك إلى ريليرن هو {code}");
         let id = ctx
@@ -143,6 +144,7 @@ async fn send_invite(
         purpose: "invite",
         language: user.preferred_language.clone(),
         params: vec![user.first_name().to_string(), tenant.name.clone(), link],
+        variant: 0,
     };
     deliver_whatsapp(
         ctx,
@@ -201,6 +203,7 @@ async fn send_review_request(
                 purpose: "review",
                 language: user.preferred_language.clone(),
                 params: vec![first_name, reel.title.clone(), link],
+                variant: 0,
             };
             deliver_whatsapp(
                 ctx,
@@ -244,6 +247,7 @@ async fn send_scheduled(
         )));
     }
     let user = users::get(tx.conn(), delivery.user_id).await?;
+    let mut variant = 0;
     let (body, video_key) = match kind {
         "whatsapp_message" | "bot_reply" => (s(payload, "body").unwrap_or_default(), s(payload, "video_key")),
         "nudge" => (
@@ -253,7 +257,30 @@ async fn send_scheduled(
             },
             None,
         ),
-        "reminder" => (format!("{}, a quick reminder: your minute for today is ready whenever you are.", user.first_name()), None),
+        "reminder" => {
+            // Each person gets the wording they saw longest ago.
+            let (recent, sent) = deliveries::reminder_history(tx.conn(), user.id).await?;
+            variant = usize::try_from(sent).unwrap_or(0);
+            let away = user
+                .last_seen_at
+                .map(|at| (Utc::now() - at).num_days())
+                .unwrap_or(0);
+            let wording = reelearn_domain::reminders::pick(
+                &recent,
+                &user.preferred_language,
+                &user.first_name(),
+                away,
+                user.id.as_u128(),
+            );
+            // With approved WhatsApp templates the words are the template's, not ours.
+            let ours = !(delivery.channel.includes_whatsapp()
+                && user.phone_e164.is_some()
+                && ctx.providers.whatsapp.has_template("reminder"));
+            if ours {
+                deliveries::set_template(tx.conn(), delivery.id, wording.id).await?;
+            }
+            (wording.text, None)
+        }
         _ => daily_minute_message(&mut tx, &user, delivery.plan_id).await?,
     };
     tx.commit().await?;
@@ -265,6 +292,7 @@ async fn send_scheduled(
             purpose: "reminder",
             language: user.preferred_language.clone(),
             params: vec![user.first_name().to_string()],
+            variant,
         }),
     };
     match (

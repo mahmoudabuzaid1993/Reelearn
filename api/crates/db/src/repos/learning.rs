@@ -78,13 +78,7 @@ pub async fn upsert_memory_state(
     .await?)
 }
 
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct DueRow {
-    pub question_id: Uuid,
-    pub reel_id: Uuid,
-    pub due_on: NaiveDate,
-    pub interval_days: i16,
-}
+pub use super::engine::WeakMemoryRow as DueRow;
 
 /// Reviews due on or before `day`, for published reels only.
 pub async fn due_reviews(
@@ -93,7 +87,7 @@ pub async fn due_reviews(
     day: NaiveDate,
 ) -> Result<Vec<DueRow>, DbError> {
     Ok(sqlx::query_as::<_, DueRow>(
-        "SELECT m.question_id, q.reel_id, m.due_on, m.interval_days FROM memory_states m
+        "SELECT m.question_id, q.reel_id, m.due_on, m.interval_days, m.ease, m.reps, m.lapses, m.last_result, m.last_answered_at FROM memory_states m
          JOIN questions q ON q.id = m.question_id JOIN reels r ON r.id = q.reel_id AND r.status = 'published'
          WHERE m.user_id = $1 AND m.due_on <= $2
            AND NOT EXISTS (SELECT 1 FROM daily_plan_items i JOIN daily_plans p ON p.id = i.plan_id WHERE p.user_id = $1 AND p.plan_date = $2 AND i.question_id = m.question_id)

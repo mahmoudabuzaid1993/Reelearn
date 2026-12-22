@@ -939,6 +939,9 @@ pub struct NextBatch {
     pub budget: PracticeBudget,
     pub autoplay_next: bool,
     pub peer_sharing: bool,
+    /// Whether the phone may move loaded reels behind others after a quick skip: off when the
+    /// person switched personalisation off.
+    pub adapt_on_device: bool,
 }
 
 #[derive(Debug, Deserialize)]

@@ -139,18 +139,26 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
             _askUseful(context, controller, card.reel.id, l);
           }
         },
-        onLeave: (card, ms) {
-          if (ms < skipThresholdMs) {
-            controller.signal(
+        onQuickSkip: (card, ms) {
+          controller
+            ..signal(
               EngagementSignal(
                 reelId: card.reel.id,
                 kind: EngagementKind.skip,
                 watchedMs: ms,
                 position: card.item.position,
               ),
-            );
-          }
+            )
+            ..steerAwayFrom(card);
         },
+        onLeftPartway: (card, ms) => controller.signal(
+          EngagementSignal(
+            reelId: card.reel.id,
+            kind: EngagementKind.partial,
+            watchedMs: ms,
+            position: card.item.position,
+          ),
+        ),
         onRewatch: (card) => controller.signal(
           EngagementSignal(
             reelId: card.reel.id,
@@ -159,13 +167,15 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen>
           ),
         ),
         onNotForMe: (card) {
-          controller.signal(
-            EngagementSignal(
-              reelId: card.reel.id,
-              kind: EngagementKind.notRelevant,
-              position: card.item.position,
-            ),
-          );
+          controller
+            ..signal(
+              EngagementSignal(
+                reelId: card.reel.id,
+                kind: EngagementKind.notRelevant,
+                position: card.item.position,
+              ),
+            )
+            ..steerAwayFrom(card);
           ScaffoldMessenger.maybeOf(context)
             ?..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(l.notForMeDone)));

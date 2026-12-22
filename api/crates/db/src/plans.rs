@@ -37,6 +37,7 @@ pub async fn ensure_plan(
     let mut specs = Vec::new();
     if !user.is_paused_on(day) {
         let due = learning::due_reviews(&mut *conn, user.id, day).await?;
+        let now = chrono::Utc::now();
         let candidates = reels::unseen_candidates(&mut *conn, user.id, day).await?;
         let mut ids: Vec<Uuid> = candidates.iter().map(|c| c.reel_id).collect();
         ids.sort();
@@ -56,6 +57,11 @@ pub async fn ensure_plan(
                     reel_id: d.reel_id,
                     due_on: d.due_on,
                     interval_days: d.interval_days,
+                    forgotten: if settings.engine.review_by_forgetting {
+                        ((1.0 - d.recall(now)) * 1000.0) as u16
+                    } else {
+                        0
+                    },
                 })
                 .collect(),
             candidates: Vec::with_capacity(candidates.len()),

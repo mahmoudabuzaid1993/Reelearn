@@ -355,7 +355,15 @@ pub async fn record_answer(
     )
     .await?;
 
-    crate::services::engine::on_answer(tx, ctx, &reel, is_correct).await?;
+    crate::services::engine::on_answer(
+        tx,
+        ctx,
+        &reel,
+        is_correct,
+        u8::try_from(options.len()).unwrap_or(4),
+        previous.is_none(),
+    )
+    .await?;
 
     let plan_status = match &item {
         Some(i) => {

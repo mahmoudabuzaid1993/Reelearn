@@ -17,6 +17,7 @@
 //! company's caps and break reminders ([`budget`]). Everything here is pure and deterministic.
 
 pub mod budget;
+pub mod elo;
 pub mod profile;
 pub mod rank;
 pub mod rng;

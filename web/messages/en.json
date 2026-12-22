@@ -317,7 +317,7 @@
         "verify_token": "The value you entered in Meta's webhook setup.",
         "template_otp": "Name of an approved authentication template. Without it, codes only reach people who messaged in the last 24 hours.",
         "template_invite": "Body variables, in order: first name, company, link.",
-        "template_reminder": "Body variable: first name.",
+        "template_reminder": "Body variable: first name. Separate several approved templates with commas to rotate them.",
         "template_review": "Body variables, in order: first name, reel title, link.",
         "template_language": "The language code the templates were approved in, for example ar or en_US. Empty: each person's own language."
       },
@@ -1077,8 +1077,16 @@
         "hint": "A spaced-repetition question between practice reels."
       },
       "target_correct_rate": {
-        "label": "Target answer rate",
-        "hint": "Research points to about 85 % for learning."
+        "label": "Highest answer rate",
+        "hint": "Questions people get right more often than this teach little."
+      },
+      "min_correct_rate": {
+        "label": "Lowest answer rate",
+        "hint": "The engine picks questions people should get right at least this often."
+      },
+      "review_by_forgetting": {
+        "label": "Review what is most likely forgotten",
+        "hint": "Off: reviews follow their due date."
       },
       "max_nudges_per_day": {
         "label": "Reminders per day",

@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 /// Signals the phone may send through `/me/events`. Completions arrive with `/me/watch`,
 /// saves and shares through their own endpoints, impressions are written by the ranker.
-pub const CLIENT_KINDS: [EngagementKind; 7] = [
+pub const CLIENT_KINDS: [EngagementKind; 8] = [
     EngagementKind::Start,
     EngagementKind::Skip,
     EngagementKind::Rewatch,
@@ -31,11 +31,14 @@ pub const CLIENT_KINDS: [EngagementKind; 7] = [
     EngagementKind::MoreLikeThis,
     EngagementKind::Useful,
     EngagementKind::NotUseful,
+    EngagementKind::Partial,
 ];
 pub const MAX_EVENTS_PER_BATCH: usize = 50;
 pub const MAX_ACTIVE_MS_PER_BATCH: i64 = 180_000;
 pub const MAX_SHARES_PER_DAY: i64 = 30;
 pub const MAX_RECIPIENTS: usize = 10;
+/// Answered questions considered for one draw of reviews.
+const REVIEW_POOL: i64 = 300;
 /// Locations with fewer people than this are left out of insights, so no one is singled out.
 pub const MIN_GROUP_FOR_REPORTS: i64 = 3;
 
@@ -103,7 +106,15 @@ pub async fn apply_signal(
         i64::from(watched_ms.unwrap_or(0)),
     )
     .await?;
-    if moves_interest(kind) {
+    // Leaving half-way says something only when this person usually stays longer.
+    let counts = kind != EngagementKind::Partial || {
+        let share =
+            watched_ms.unwrap_or(0) as f32 / reel.duration_ms.unwrap_or(30_000).max(1) as f32;
+        repo::usual_watch_share(tx.conn(), ctx.user.id)
+            .await?
+            .is_some_and(|usual| share < usual)
+    };
+    if counts && moves_interest(kind) {
         let delta = interest_delta(kind);
         repo::add_topic_interest(tx.conn(), tenant_id, ctx.user.id, reel.topic_id, delta, hl)
             .await?;
@@ -150,14 +161,53 @@ pub async fn on_watch(
     Ok(())
 }
 
-/// An answer feeds the reel's difficulty estimate and nudges interest in its topic.
+/// An answer feeds the reel's difficulty estimate and nudges interest in its topic. The first
+/// answer a person gives to a question also moves both Elo ratings.
 pub async fn on_answer(
     tx: &mut TenantTx,
     ctx: &LearnerCtx,
     reel: &ReelRow,
     correct: bool,
+    options: u8,
+    first: bool,
 ) -> Result<(), ApiError> {
+    use eng::elo;
     let tenant_id = tx.tenant_id();
+    if first {
+        let n = |v: i32| u32::try_from(v.max(0)).unwrap_or(0);
+        let q = repo::question_rating(tx.conn(), reel.id).await?;
+        let p = repo::ability_rating(tx.conn(), ctx.user.id).await?;
+        let (difficulty, q_seen) = match q.rating {
+            Some(r) => (r, q.rated),
+            None => {
+                let studio: Option<i16> =
+                    sqlx::query_scalar("SELECT difficulty FROM reels WHERE id = $1")
+                        .bind(reel.id)
+                        .fetch_one(tx.conn())
+                        .await
+                        .map_err(reelearn_db::DbError::from)?;
+                (
+                    elo::start_difficulty(n(q.answers), n(q.correct), studio, options),
+                    q.answers,
+                )
+            }
+        };
+        let (ability, p_seen) = match p.rating {
+            Some(r) => (r, p.rated),
+            None => (elo::start_ability(n(p.answers), n(p.correct)), p.answers),
+        };
+        let (ability, difficulty) =
+            elo::update(ability, n(p_seen), difficulty, n(q_seen), options, correct);
+        repo::write_ratings(
+            tx.conn(),
+            tenant_id,
+            ctx.user.id,
+            reel.id,
+            (ability, p_seen.saturating_add(1)),
+            (difficulty, q_seen.saturating_add(1)),
+        )
+        .await?;
+    }
     repo::bump_reel_answers(tx.conn(), tenant_id, reel.id, correct).await?;
     let delta = if correct {
         ANSWER_CORRECT_DELTA
@@ -288,6 +338,7 @@ pub async fn next(
         budget: budget_view(budget),
         autoplay_next: es.autoplay_next,
         peer_sharing: es.peer_sharing,
+        adapt_on_device: ctx.user.personalized && es.weights.session > 0.0,
     };
     if !budget.open {
         if let Some(stop) = budget.stop {
@@ -346,14 +397,29 @@ pub async fn next(
     // Reviews interleaved every `review_every` reels.
     let reviews = if es.review_every > 0 && !ranked.is_empty() {
         let n = (ranked.len() / usize::from(es.review_every)).max(1);
-        repo::weak_memories(
-            tx.conn(),
-            ctx.user.id,
-            ctx.today,
-            &[],
-            i64::try_from(n).unwrap_or(1),
-        )
-        .await?
+        if es.review_by_forgetting {
+            let known =
+                repo::weak_memories(tx.conn(), ctx.user.id, ctx.today, true, REVIEW_POOL).await?;
+            let recall: Vec<f32> = known.iter().map(|m| m.recall(now)).collect();
+            let mut rng = eng::rng::SplitMix64::from_parts(&[
+                ctx.user.id.as_u128(),
+                session.id.as_u128(),
+                u128::try_from(session.items_served.max(0)).unwrap_or(0) + 1,
+            ]);
+            recall::draw_by_forgetting(&recall, n, || rng.next_f32())
+                .into_iter()
+                .map(|i| known[i].clone())
+                .collect()
+        } else {
+            repo::weak_memories(
+                tx.conn(),
+                ctx.user.id,
+                ctx.today,
+                false,
+                i64::try_from(n).unwrap_or(1),
+            )
+            .await?
+        }
     } else {
         vec![]
     };

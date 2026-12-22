@@ -73,6 +73,7 @@ class PracticeController extends StateNotifier<PracticeState> {
   int _sinceBreakMs = 0;
   int _breaks = 0;
   int _index = 0;
+  bool _adapt = false;
 
   Future<void> start() async {
     if (state.started) return;
@@ -94,6 +95,7 @@ class PracticeController extends StateNotifier<PracticeState> {
       for (final i in batch.items) {
         if (i.askUseful && i.reel != null) _askUseful.add(i.reel!.id);
       }
+      _adapt = batch.adaptOnDevice;
       final content = state.cards.where(
         (c) => c is! LoadingStackCard && c is! PracticeEndStackCard,
       );
@@ -142,6 +144,23 @@ class PracticeController extends StateNotifier<PracticeState> {
     }
     final cards = [...state.cards]..insert(at, BreakStackCard(++_breaks));
     state = state.copyWith(cards: List.unmodifiable(cards));
+  }
+
+  /// After a quick skip or "not for me": reels of that topic already on the
+  /// phone go behind the others, without waiting for the next batch.
+  void steerAwayFrom(ReelStackCard card) {
+    if (!_adapt) return;
+    final at = state.cards.indexWhere((c) => c.key == card.key);
+    final from = at < 0 ? null : nextUnitStart(state.cards, at);
+    if (from == null) return;
+    state = state.copyWith(
+      cards: deferTopic(
+        state.cards,
+        // A reel with no question has its neighbour half on screen already.
+        from: card.hasQuestion ? from : from + 1,
+        topicName: card.reel.topicName,
+      ),
+    );
   }
 
   Future<void> signal(EngagementSignal signal) =>

@@ -97,4 +97,67 @@ void main() {
     expect(question.unitIndex, (cards[0] as ReelStackCard).unitIndex);
     expect((cards[0] as ReelStackCard).hasQuestion, isTrue);
   });
+
+  group('steering the loaded queue away from a topic', () {
+    PlanItem item(String id, String topic, {String reason = 'interest'}) =>
+        PlanItem(
+          id: id,
+          position: 0,
+          kind: reason == 'review'
+              ? PlanItemKind.questionOnly
+              : PlanItemKind.reel,
+          reason: PlanItemReason.isNew,
+          state: PlanItemState.pending,
+          question: Fixtures.question1,
+          practiceReason: reason,
+          inPlan: false,
+          reel: ReelPlayable(
+            id: id,
+            title: id,
+            topicName: topic,
+            language: 'en',
+            durationMs: 30000,
+            videoUrl: '',
+            captionsOnByDefault: true,
+          ),
+        );
+
+    List<String> order(List<StackCard> cards) =>
+        [for (final c in cards.whereType<ReelStackCard>()) c.item.id];
+
+    test('moves its reels, with their questions, behind the others', () {
+      final cards = contentCards([
+        item('now', 'Safety'),
+        item('a', 'Safety'),
+        item('b', 'Service'),
+        item('c', 'Safety'),
+        item('d', 'Sales'),
+      ]);
+      final after = deferTopic(cards, from: 2, topicName: 'Safety');
+      expect(order(after), ['now', 'b', 'd', 'a', 'c']);
+      expect(after, hasLength(cards.length));
+      for (final (i, c) in after.indexed) {
+        if (c is ReelStackCard) {
+          expect((after[i + 1] as QuestionStackCard).item.id, c.item.id);
+        }
+      }
+    });
+
+    test('shares, mandatory reels, reviews and the last card stay put', () {
+      final cards = [
+        ...contentCards([
+          item('now', 'Safety'),
+          item('sent', 'Safety', reason: 'shared'),
+          item('must', 'Safety', reason: 'mandatory'),
+          item('a', 'Safety'),
+          item('due', 'Safety', reason: 'review'),
+          item('b', 'Service'),
+        ]),
+        const LoadingStackCard(),
+      ];
+      final after = deferTopic(cards, from: 2, topicName: 'Safety');
+      expect(order(after), ['now', 'sent', 'must', 'b', 'due', 'a']);
+      expect(after.last, isA<LoadingStackCard>());
+    });
+  });
 }

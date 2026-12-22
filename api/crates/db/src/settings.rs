@@ -81,7 +81,9 @@ impl Default for TenantSettings {
 impl TenantSettings {
     pub fn from_json(v: &serde_json::Value) -> TenantSettings {
         let mut s: TenantSettings = serde_json::from_value(v.clone()).unwrap_or_default();
-        s.engine = s.engine.sanitized();
+        if let Some(engine) = v.get("engine") {
+            s.engine = EngineSettings::from_stored(engine);
+        }
         s.ai = s.ai.sanitized();
         s
     }

@@ -450,8 +450,8 @@ pub struct MetaWhatsApp {
     base_url: String,
     phone_number_id: String,
     token: String,
-    /// Approved template name per purpose (`otp`, `invite`, `reminder`, `review`).
-    templates: std::collections::HashMap<&'static str, String>,
+    /// Approved template names per purpose (`otp`, `invite`, `reminder`, `review`).
+    templates: std::collections::HashMap<&'static str, Vec<String>>,
     /// Language the templates were approved in; the recipient's language when unset.
     template_language: Option<String>,
 }
@@ -476,7 +476,7 @@ impl MetaWhatsApp {
     }
 
     /// Reads `template_otp`, `template_invite`, `template_reminder`, `template_review` and
-    /// `template_language` from the WhatsApp settings.
+    /// `template_language` from the WhatsApp settings. A comma-separated list rotates.
     pub fn with_templates(mut self, config: &serde_json::Map<String, serde_json::Value>) -> Self {
         let text = |key: &str| {
             config
@@ -486,8 +486,14 @@ impl MetaWhatsApp {
                 .filter(|s| !s.is_empty())
         };
         for purpose in NOTICE_PURPOSES {
-            if let Some(name) = text(&format!("template_{purpose}")) {
-                self.templates.insert(purpose, name);
+            let names: Vec<String> = text(&format!("template_{purpose}"))
+                .unwrap_or_default()
+                .split(',')
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty())
+                .collect();
+            if !names.is_empty() {
+                self.templates.insert(purpose, names);
             }
         }
         self.template_language = text("template_language");
@@ -569,7 +575,8 @@ impl WhatsAppSender for MetaWhatsApp {
         body: &str,
     ) -> Result<String, ProviderError> {
         match self.templates.get(notice.purpose) {
-            Some(name) => {
+            Some(names) => {
+                let name = &names[notice.variant % names.len()];
                 let language = self
                     .template_language
                     .clone()
@@ -598,6 +605,7 @@ mod tests {
             purpose: "otp",
             language: "ar".into(),
             params: vec!["482913".into()],
+            variant: 0,
         };
         let m = template_message("+966500000001", "signin_code", "ar", &notice);
         assert_eq!(m["to"], "966500000001");
@@ -610,6 +618,7 @@ mod tests {
             purpose: "invite",
             language: "en".into(),
             params: vec!["Sara".into(), "Al Wadi".into()],
+            variant: 0,
         };
         let m = template_message("+966500000001", "welcome", "en", &invite);
         assert_eq!(m["template"]["components"].as_array().expect("c").len(), 1);

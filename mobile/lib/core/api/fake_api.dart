@@ -469,6 +469,7 @@ class FakeApi implements ReelearnApi {
             );
         if (stop != null) {
           return NextBatch(
+            adaptOnDevice: true,
             sessionId: id,
             items: const [],
             budget: budget(stop),
@@ -528,6 +529,7 @@ class FakeApi implements ReelearnApi {
           }
         }
         return NextBatch(
+          adaptOnDevice: true,
           sessionId: id,
           items: items,
           budget: budget(items.isEmpty ? PracticeStop.exhausted : null),

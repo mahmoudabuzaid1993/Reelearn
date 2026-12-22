@@ -31,7 +31,9 @@ class SwipeStack extends StatefulWidget {
     this.captionsDefault = true,
     this.mediaBuilder,
     this.reducedMotion,
-    this.onLeave,
+    this.onQuickSkip,
+    this.onLeftPartway,
+    this.slowStart = const Duration(seconds: 2),
     this.onRewatch,
     this.onNotForMe,
     this.onShare,
@@ -69,9 +71,18 @@ class SwipeStack extends StatefulWidget {
   /// Null reads `MediaQuery.disableAnimations`.
   final bool? reducedMotion;
 
-  /// Fired when the learner leaves a reel card, with how far they watched;
-  /// under three seconds the screen records a quick skip.
-  final void Function(ReelStackCard card, int watchedMs)? onLeave;
+  /// Fired when the learner swipes past a reel within three seconds of it
+  /// starting to play. A reel that never started, started slowly, was finished
+  /// before, or was left by swiping back or "not for me" is not a quick skip.
+  final void Function(ReelStackCard card, int watchedMs)? onQuickSkip;
+
+  /// Fired under the same rules when the learner leaves between three seconds
+  /// and 90 % of the reel.
+  final void Function(ReelStackCard card, int watchedMs)? onLeftPartway;
+
+  /// A reel that takes longer than this to start says nothing about the
+  /// learner's interest when they leave it early (our choice).
+  final Duration slowStart;
 
   /// Fired when a finished reel starts again from the top.
   final void Function(ReelStackCard card)? onRewatch;
@@ -120,6 +131,10 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
   final Map<String, bool> _saved = {};
   final Map<String, double> _progress = {};
   final Set<String> _watched90 = {};
+
+  /// How long each reel took from arriving on screen to playing.
+  final Map<String, Duration> _startedAfter = {};
+  final Stopwatch _onScreen = Stopwatch()..start();
   double _height = 0;
 
   List<StackCard> get _cards => widget.cards;
@@ -211,13 +226,26 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
     _snapTo(0);
   }
 
-  void _go(int target, double height) {
-    final leaving = _current;
-    if (leaving is ReelStackCard && target != _index) {
-      final ms =
-          ((_progress[leaving.item.id] ?? 0) * leaving.reel.durationMs).round();
-      widget.onLeave?.call(leaving, ms);
+  void _reportEarlyExit() {
+    final card = _current;
+    if (card is! ReelStackCard) return;
+    final id = card.item.id;
+    final startedAfter = _startedAfter[id];
+    if (startedAfter == null ||
+        startedAfter > widget.slowStart ||
+        _watched90.contains(id)) {
+      return;
     }
+    final ms = ((_progress[id] ?? 0) * card.reel.durationMs).round();
+    if (ms < skipThresholdMs) {
+      widget.onQuickSkip?.call(card, ms);
+    } else {
+      widget.onLeftPartway?.call(card, ms);
+    }
+  }
+
+  void _go(int target, double height, {bool byLearner = true}) {
+    if (byLearner && target > _index) _reportEarlyExit();
     final dir = target > _index ? -1 : 1;
     if (_reduced(context)) {
       setState(() {
@@ -259,6 +287,7 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
   }
 
   void _arrived() {
+    _onScreen.reset();
     widget.onIndexChanged?.call(_index);
     widget.onArrive?.call(_current, _index);
   }
@@ -297,11 +326,14 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
   void _notForMe(ReelStackCard card) {
     widget.onNotForMe?.call(card);
     final next = nextUnitStart(_cards, _index);
-    if (next != null && _height > 0) _go(next, _height);
+    if (next != null && _height > 0) _go(next, _height, byLearner: false);
   }
 
   void _onProgress(ReelStackCard card, int positionMs, int durationMs) {
     if (durationMs <= 0) return;
+    if (positionMs > 0 && card.key == _current.key) {
+      _startedAfter.putIfAbsent(card.item.id, () => _onScreen.elapsed);
+    }
     final p = positionMs / durationMs;
     final before = _progress[card.item.id] ?? 0;
     if (_watched90.contains(card.item.id) && before >= 0.9 && p < 0.05) {

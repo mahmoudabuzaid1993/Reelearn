@@ -10,6 +10,7 @@ export type NumberKey =
   | "topic_fatigue"
   | "survey_every"
   | "review_every"
+  | "min_correct_rate"
   | "target_correct_rate"
   | "daily_minutes_cap"
   | "session_minutes_cap"
@@ -24,7 +25,8 @@ export type ToggleKey =
   | "continuous_enabled"
   | "practice_outside_work_hours"
   | "autoplay_next"
-  | "smart_send_time";
+  | "smart_send_time"
+  | "review_by_forgetting";
 
 export interface Range {
   min: number;
@@ -62,6 +64,7 @@ export const NUMBER_RANGES: Record<NumberKey, Range> = {
   topic_fatigue: { min: 0.5, max: 1, step: 0.05, percent: true },
   survey_every: { min: 0, max: 50, step: 1, zeroLabel: "never" },
   review_every: { min: 0, max: 10, step: 1, zeroLabel: "never" },
+  min_correct_rate: { min: 0.5, max: 0.95, step: 0.01, percent: true },
   target_correct_rate: { min: 0.5, max: 0.95, step: 0.01, percent: true },
   daily_minutes_cap: { min: 0, max: 240, step: 5, zeroLabel: "noCap" },
   session_minutes_cap: { min: 0, max: 240, step: 5, zeroLabel: "noCap" },
@@ -74,7 +77,7 @@ export const NUMBER_RANGES: Record<NumberKey, Range> = {
 export const GROUPS: { key: string; numbers: NumberKey[]; toggles: ToggleKey[] }[] = [
   { key: "practice", numbers: ["daily_minutes_cap", "session_minutes_cap", "break_reminder_minutes", "batch_size"], toggles: ["continuous_enabled", "practice_outside_work_hours", "autoplay_next"] },
   { key: "discovery", numbers: ["exploration_rate", "interest_half_life_days", "max_same_topic_in_row", "topic_fatigue"], toggles: ["open_catalog", "social_proof", "peer_sharing"] },
-  { key: "learning", numbers: ["review_every", "target_correct_rate", "survey_every"], toggles: [] },
+  { key: "learning", numbers: ["review_every", "min_correct_rate", "target_correct_rate", "survey_every"], toggles: ["review_by_forgetting"] },
   { key: "reminders", numbers: ["max_nudges_per_day", "reengage_after_hours"], toggles: ["smart_send_time"] },
 ];
 

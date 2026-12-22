@@ -372,7 +372,7 @@ paths:
                     required: [reel_id, kind]
                     properties:
                       reel_id: { type: string, format: uuid }
-                      kind: { type: string, enum: [start, skip, rewatch, not_relevant, more_like_this, useful, not_useful] }
+                      kind: { type: string, enum: [start, skip, rewatch, not_relevant, more_like_this, useful, not_useful, partial] }
                       watched_ms: { type: [integer, "null"], minimum: 0 }
                       position: { type: [integer, "null"] }
       responses:
@@ -1389,7 +1389,7 @@ components:
         trending: { type: number, description: Reels colleagues are finishing more than usual in the last day }
     EngineSettings:
       type: object
-      required: [intensity, weights, exploration_rate, interest_half_life_days, max_same_topic_in_row, review_every, target_correct_rate, open_catalog, social_proof, peer_sharing, continuous_enabled, daily_minutes_cap, session_minutes_cap, break_reminder_minutes, practice_outside_work_hours, max_nudges_per_day, reengage_after_hours, autoplay_next, batch_size, topic_fatigue, smart_send_time, survey_every]
+      required: [intensity, weights, exploration_rate, interest_half_life_days, max_same_topic_in_row, review_every, review_by_forgetting, min_correct_rate, target_correct_rate, open_catalog, social_proof, peer_sharing, continuous_enabled, daily_minutes_cap, session_minutes_cap, break_reminder_minutes, practice_outside_work_hours, max_nudges_per_day, reengage_after_hours, autoplay_next, batch_size, topic_fatigue, smart_send_time, survey_every]
       properties:
         intensity: { type: string, enum: [gentle, balanced, intense, maximum, custom] }
         weights: { $ref: "#/components/schemas/Weights" }
@@ -1398,7 +1398,9 @@ components:
         max_same_topic_in_row: { type: integer, minimum: 1, maximum: 5 }
         topic_fatigue: { type: number, minimum: 0.5, maximum: 1, description: "Each reel of a topic already in the batch multiplies the next one's score by this; 1 = off" }
         review_every: { type: integer, minimum: 0, maximum: 10 }
-        target_correct_rate: { type: number, minimum: 0.5, maximum: 0.95 }
+        review_by_forgetting: { type: boolean, description: "Choose reviews by how likely they are to have been forgotten, instead of by due date" }
+        min_correct_rate: { type: number, minimum: 0.5, maximum: 0.95, description: "Lower edge of the answer-rate band the engine aims for; at most target_correct_rate" }
+        target_correct_rate: { type: number, minimum: 0.5, maximum: 0.95, description: "Upper edge of the answer-rate band the engine aims for" }
         open_catalog: { type: boolean }
         social_proof: { type: boolean }
         peer_sharing: { type: boolean }
@@ -1588,13 +1590,14 @@ components:
         ask_useful: { type: boolean, description: "Ask 'was this useful for your work?' after this reel; answer with a useful or not_useful event" }
     NextBatch:
       type: object
-      required: [session_id, items, budget, autoplay_next, peer_sharing]
+      required: [session_id, items, budget, autoplay_next, peer_sharing, adapt_on_device]
       properties:
         session_id: { type: string, format: uuid }
         items: { type: array, items: { $ref: "#/components/schemas/NextItem" } }
         budget: { $ref: "#/components/schemas/PracticeBudget" }
         autoplay_next: { type: boolean }
         peer_sharing: { type: boolean }
+        adapt_on_device: { type: boolean, description: "Whether the phone may move loaded reels behind others after a quick skip; false when the person switched personalisation off" }
     MyInterests:
       type: object
       required: [personalized, topics, top_tags]

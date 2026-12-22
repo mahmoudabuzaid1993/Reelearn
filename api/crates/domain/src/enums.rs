@@ -203,7 +203,7 @@ wire_enum!(
     Impression => "impression", Start => "start", Skip => "skip", Complete => "complete",
     Rewatch => "rewatch", Save => "save", Unsave => "unsave", Share => "share",
     NotRelevant => "not_relevant", MoreLikeThis => "more_like_this",
-    Useful => "useful", NotUseful => "not_useful",
+    Useful => "useful", NotUseful => "not_useful", Partial => "partial",
 });
 
 wire_enum!(PlanItemState, "plan_item_state_t", {

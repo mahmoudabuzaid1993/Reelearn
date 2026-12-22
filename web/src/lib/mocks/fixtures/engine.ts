@@ -3,6 +3,8 @@ import type { EngineInsights, EngineSettings } from "@/lib/api/types";
 /** Mirrors `EngineSettings::preset` in `api/crates/domain/src/engine/settings.rs`. */
 const base = {
   interest_half_life_days: 14,
+  review_by_forgetting: true,
+  min_correct_rate: 0.7,
   target_correct_rate: 0.85,
   peer_sharing: true,
 } as const;

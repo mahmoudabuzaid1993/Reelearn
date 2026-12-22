@@ -914,3 +914,129 @@ async fn similarity_trending_and_best_hours_are_built_from_the_event_log(pool: P
             == 0.0
     );
 }
+
+/// First answers move the two ratings, later ones do not; reviews come from what is most
+/// likely forgotten; a half-watched reel counts only against the person's own habit.
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn round_three_signals_reach_the_database(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    let admin = login(&app, NOURA).await;
+    let (s, v) = put(
+        &app,
+        "/admin/engine",
+        &admin,
+        json!({ "practice_outside_work_hours": true, "exploration_rate": 0.0, "review_every": 1 }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let sara = login(&app, SARA).await;
+    let user: String = sqlx::query_scalar("SELECT id::text FROM users WHERE phone_e164 = $1")
+        .bind(SARA)
+        .fetch_one(&pool)
+        .await
+        .expect("user");
+
+    // Elo: a question Sara has never answered.
+    let (question, reel, key): (String, String, String) = sqlx::query_as(
+        "SELECT q.id::text, q.reel_id::text, q.correct_key FROM questions q JOIN reels r ON r.id = q.reel_id
+         WHERE r.status = 'published' AND NOT EXISTS
+           (SELECT 1 FROM memory_states m WHERE m.question_id = q.id AND m.user_id = $1::uuid)
+         ORDER BY q.id LIMIT 1",
+    )
+    .bind(&user)
+    .fetch_one(&pool)
+    .await
+    .expect("an unanswered question");
+    let ratings = || async {
+        sqlx::query_as::<_, (Option<f32>, i32, Option<f32>, i32)>(
+            "SELECT u.ability, u.ability_answers, s.elo, s.elo_answers
+             FROM user_stats u, reel_engagement_stats s WHERE u.user_id = $1::uuid AND s.reel_id = $2::uuid",
+        )
+        .bind(&user)
+        .bind(&reel)
+        .fetch_one(&pool)
+        .await
+        .expect("ratings")
+    };
+    let answer = json!({ "question_id": question, "chosen_key": key });
+    let (s, v) = post(&app, "/me/answers", Some(&sara), answer.clone()).await;
+    assert!(s.is_success(), "{s} {v}");
+    let first = ratings().await;
+    assert!(first.0.is_some() && first.2.is_some(), "{first:?}");
+    let _ = post(&app, "/me/answers", Some(&sara), answer).await;
+    assert_eq!(
+        ratings().await,
+        first,
+        "only the first answer moves ratings"
+    );
+
+    // Reviews: one fresh memory and one long overdue; the overdue one is asked.
+    sqlx::query("DELETE FROM memory_states WHERE user_id = $1::uuid")
+        .bind(&user)
+        .execute(&pool)
+        .await
+        .expect("clear");
+    sqlx::query(
+        "INSERT INTO memory_states (user_id, question_id, tenant_id, due_on, interval_days, reps, last_result, last_answered_at)
+         SELECT $1::uuid, q.id, q.tenant_id, current_date, CASE WHEN n = 1 THEN 30 ELSE 1 END, 2, true,
+                now() - CASE WHEN n = 1 THEN interval '1 day' ELSE interval '90 days' END
+         FROM (SELECT q.*, row_number() OVER (ORDER BY q.id) AS n FROM questions q JOIN reels r ON r.id = q.reel_id
+               WHERE r.status = 'published') q WHERE n <= 2",
+    )
+    .bind(&user)
+    .execute(&pool)
+    .await
+    .expect("memories");
+    let overdue: String = sqlx::query_scalar(
+        "SELECT question_id::text FROM memory_states WHERE user_id = $1::uuid AND interval_days = 1",
+    )
+    .bind(&user)
+    .fetch_one(&pool)
+    .await
+    .expect("overdue");
+    let (_, batch) = get(&app, "/me/next?limit=4", &sara).await;
+    assert_eq!(batch["adapt_on_device"], true, "{batch}");
+    let asked: Vec<&str> = batch["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .filter(|i| i["kind"] == "question_only")
+        .filter_map(|i| i["question"]["id"].as_str())
+        .collect();
+    assert_eq!(asked, vec![overdue.as_str()], "{batch}");
+
+    // Partial watches: ignored without a habit to compare with, then a mild negative.
+    let score = || async {
+        sqlx::query_scalar::<_, Option<f32>>(
+            "SELECT (SELECT score FROM user_topic_affinity i JOIN reels r ON r.topic_id = i.topic_id
+                     WHERE i.user_id = $1::uuid AND r.id = $2::uuid)",
+        )
+        .bind(&user)
+        .bind(&reel)
+        .fetch_one(&pool)
+        .await
+        .expect("score")
+        .unwrap_or(0.0)
+    };
+    sqlx::query("DELETE FROM engagement_events WHERE user_id = $1::uuid")
+        .bind(&user)
+        .execute(&pool)
+        .await
+        .expect("clear events");
+    let partial =
+        json!({ "events": [ { "reel_id": reel, "kind": "partial", "watched_ms": 4000 } ] });
+    let before = score().await;
+    let (s, v) = post(&app, "/me/events", Some(&sara), partial.clone()).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    assert!((score().await - before).abs() < 0.01, "no habit yet");
+    for _ in 0..10 {
+        let done = json!({ "reel_id": reel, "watched_ms": 30000, "completed": true });
+        let (s, v) = post(&app, "/me/watch", Some(&sara), done).await;
+        assert_eq!(s, StatusCode::ACCEPTED, "{v}");
+    }
+    let before = score().await;
+    let (s, _) = post(&app, "/me/events", Some(&sara), partial).await;
+    assert_eq!(s, StatusCode::ACCEPTED);
+    let moved = score().await - before;
+    assert!((-0.25..-0.15).contains(&moved), "{moved}");
+}

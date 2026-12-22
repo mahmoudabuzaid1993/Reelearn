@@ -250,6 +250,8 @@ pub struct Notice {
     pub language: String,
     /// Values for the template's `{{1}}`, `{{2}}`… placeholders, in order.
     pub params: Vec<String>,
+    /// Which of several approved templates to use, when more than one is set for the purpose.
+    pub variant: usize,
 }
 
 #[async_trait]

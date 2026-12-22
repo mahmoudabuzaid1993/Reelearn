@@ -61,7 +61,9 @@ class PlayScreen extends ConsumerWidget {
     return Scaffold(
       backgroundColor: Brand.night,
       body: plan.when(
-        loading: () => const ColoredBox(color: Brand.night),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: Brand.white),
+        ),
         error: (e, _) => SafeArea(
           child: Center(
             child: ErrorLine(
@@ -165,19 +167,24 @@ class PlayScreen extends ConsumerWidget {
                 return wasSaved;
               }
             },
-            onLeave: (card, ms) {
-              if (ms < skipThresholdMs) {
-                telemetry.signals(
-                  events: [
-                    EngagementSignal(
-                      reelId: card.reel.id,
-                      kind: EngagementKind.skip,
-                      watchedMs: ms,
-                    ),
-                  ],
-                );
-              }
-            },
+            onQuickSkip: (card, ms) => telemetry.signals(
+              events: [
+                EngagementSignal(
+                  reelId: card.reel.id,
+                  kind: EngagementKind.skip,
+                  watchedMs: ms,
+                ),
+              ],
+            ),
+            onLeftPartway: (card, ms) => telemetry.signals(
+              events: [
+                EngagementSignal(
+                  reelId: card.reel.id,
+                  kind: EngagementKind.partial,
+                  watchedMs: ms,
+                ),
+              ],
+            ),
             onRewatch: (card) => telemetry.signals(
               events: [
                 EngagementSignal(

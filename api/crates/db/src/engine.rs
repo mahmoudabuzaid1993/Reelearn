@@ -39,6 +39,8 @@ pub fn candidate_from(
         deadline: row.deadline,
         difficulty: row.difficulty,
         has_question: row.has_question,
+        options: u8::try_from(row.options.clamp(2, 5)).unwrap_or(4),
+        elo: row.elo,
         stats: ItemStats {
             impressions: u(row.impressions),
             starts: u(row.starts),
@@ -86,6 +88,7 @@ pub async fn profile(
     let totals = repo::answer_totals(conn, user_id).await?;
     p.answers = u32::try_from(totals.answers.max(0)).unwrap_or(0);
     p.answers_correct = u32::try_from(totals.correct.max(0)).unwrap_or(0);
+    p.ability = totals.ability;
     Ok(p)
 }
 

@@ -405,6 +405,7 @@ async fn whatsapp_sends_templates_for_notices_and_text_for_replies() {
         purpose: "otp",
         language: "en".into(),
         params: vec!["482913".into()],
+        variant: 0,
     };
     let id = wa
         .send_notice("+966500000001", &otp, "Your code is 482913")
@@ -415,6 +416,7 @@ async fn whatsapp_sends_templates_for_notices_and_text_for_replies() {
         purpose: "invite",
         language: "en".into(),
         params: vec!["Sara".into()],
+        variant: 0,
     };
     wa.send_notice("+966500000001", &invite, "Hi Sara")
         .await

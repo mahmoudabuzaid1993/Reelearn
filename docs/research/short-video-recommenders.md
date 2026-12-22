@@ -1,5 +1,7 @@
 # Short-video recommenders: published designs and a ranking engine for Reelearn
 
+> **Corrected in December 2026.** Some findings below were revised; see [engagement-methods-round-three.md](engagement-methods-round-three.md#corrections-to-the-earlier-reports).
+
 Research date: 2026-11-09. Audience: the engineer building the Reelearn feed ranker (Rust/axum API, one Postgres 17 database, per-company catalogs of hundreds to a few thousand 30-60 s learning reels).
 
 **Evidence labels.** Every number is tagged:

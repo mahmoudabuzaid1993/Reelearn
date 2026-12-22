@@ -135,7 +135,12 @@ pub struct EngineSettings {
     pub topic_fatigue: f32,
     /// Interleave a review question every N reels in practice (0 = never, up to 10).
     pub review_every: u8,
-    /// The answer rate the engine aims for when choosing questions (0.5 to 0.95).
+    /// Choose reviews by how likely they are to have been forgotten, instead of by due date.
+    pub review_by_forgetting: bool,
+    /// The band of answer rates the engine aims for when choosing questions: lower edge
+    /// (0.5 to 0.95, at most the upper edge)…
+    pub min_correct_rate: f32,
+    /// …and upper edge (0.5 to 0.95). Both are for four-option questions.
     pub target_correct_rate: f32,
     /// Include published reels outside the person's assigned topics.
     pub open_catalog: bool,
@@ -206,6 +211,8 @@ impl EngineSettings {
                 max_same_topic_in_row: 1,
                 topic_fatigue: 0.8,
                 review_every: 0,
+                review_by_forgetting: true,
+                min_correct_rate: 0.7,
                 target_correct_rate: 0.85,
                 open_catalog: false,
                 social_proof: false,
@@ -246,6 +253,8 @@ impl EngineSettings {
                 max_same_topic_in_row: 2,
                 topic_fatigue: 0.85,
                 review_every: 4,
+                review_by_forgetting: true,
+                min_correct_rate: 0.7,
                 target_correct_rate: 0.85,
                 open_catalog: true,
                 social_proof: true,
@@ -286,6 +295,8 @@ impl EngineSettings {
                 max_same_topic_in_row: 2,
                 topic_fatigue: 0.9,
                 review_every: 5,
+                review_by_forgetting: true,
+                min_correct_rate: 0.7,
                 target_correct_rate: 0.85,
                 open_catalog: true,
                 social_proof: true,
@@ -326,6 +337,8 @@ impl EngineSettings {
                 max_same_topic_in_row: 3,
                 topic_fatigue: 0.95,
                 review_every: 6,
+                review_by_forgetting: true,
+                min_correct_rate: 0.7,
                 target_correct_rate: 0.85,
                 open_catalog: true,
                 social_proof: true,
@@ -421,6 +434,12 @@ impl EngineSettings {
             "must be between 0.5 and 0.95",
         );
         check(
+            (0.5..=0.95).contains(&self.min_correct_rate)
+                && self.min_correct_rate <= self.target_correct_rate,
+            "min_correct_rate",
+            "must be between 0.5 and the highest answer rate",
+        );
+        check(
             self.daily_minutes_cap <= 240,
             "daily_minutes_cap",
             "must be at most 240",
@@ -457,6 +476,26 @@ impl EngineSettings {
         }
     }
 
+    /// Read stored settings. A setting added after they were saved takes its value from the
+    /// preset the company chose, so an update never switches a new method off unnoticed.
+    pub fn from_stored(stored: &serde_json::Value) -> EngineSettings {
+        let chosen = stored.get("intensity").and_then(|v| v.as_str());
+        let base = Intensity::PRESETS
+            .into_iter()
+            .find(|p| Some(p.as_str()) == chosen)
+            .unwrap_or(Intensity::Balanced);
+        let preset = EngineSettings::preset(base);
+        let filled = serde_json::to_value(&preset).ok().map(|mut v| {
+            fill(&mut v, stored);
+            v
+        });
+        filled
+            .and_then(|v| serde_json::from_value::<EngineSettings>(v).ok())
+            .unwrap_or(preset)
+            .sanitized()
+            .relabelled()
+    }
+
     /// Clamp stored values into range, for settings written by an older version.
     pub fn sanitized(mut self) -> EngineSettings {
         let w = &mut self.weights;
@@ -472,6 +511,10 @@ impl EngineSettings {
             &mut w.skip_penalty,
             &mut w.not_relevant_penalty,
             &mut w.repeat_penalty,
+            &mut w.session,
+            &mut w.similar,
+            &mut w.format,
+            &mut w.trending,
         ] {
             *v = if v.is_finite() {
                 v.clamp(0.0, Weights::MAX)
@@ -486,8 +529,11 @@ impl EngineSettings {
         self.exploration_rate = clamp_f(self.exploration_rate, 0.0, 0.5, 0.1);
         self.interest_half_life_days = clamp_f(self.interest_half_life_days, 1.0, 90.0, 14.0);
         self.max_same_topic_in_row = self.max_same_topic_in_row.clamp(1, 5);
+        self.topic_fatigue = clamp_f(self.topic_fatigue, 0.5, 1.0, 0.85);
+        self.survey_every = self.survey_every.min(50);
         self.review_every = self.review_every.min(10);
         self.target_correct_rate = clamp_f(self.target_correct_rate, 0.5, 0.95, 0.85);
+        self.min_correct_rate = clamp_f(self.min_correct_rate, 0.5, self.target_correct_rate, 0.7);
         self.daily_minutes_cap = self.daily_minutes_cap.min(240);
         self.session_minutes_cap = self.session_minutes_cap.min(240);
         self.break_reminder_minutes = self.break_reminder_minutes.min(120);
@@ -495,6 +541,23 @@ impl EngineSettings {
         self.reengage_after_hours = self.reengage_after_hours.min(72);
         self.batch_size = self.batch_size.clamp(3, 20);
         self
+    }
+}
+
+/// Lay the stored values over a preset, object by object.
+fn fill(base: &mut serde_json::Value, stored: &serde_json::Value) {
+    match (base.as_object_mut(), stored.as_object()) {
+        (Some(b), Some(s)) => {
+            for (k, v) in s.iter().filter(|(_, v)| !v.is_null()) {
+                match b.get_mut(k) {
+                    Some(inner) => fill(inner, v),
+                    None => {
+                        b.insert(k.clone(), v.clone());
+                    }
+                }
+            }
+        }
+        _ => *base = stored.clone(),
     }
 }
 
@@ -567,6 +630,23 @@ mod tests {
         let clean = s.sanitized();
         assert_eq!(clean.weights.not_relevant_penalty, 1.0);
         assert_eq!(clean.weights.skip_penalty, 1.0);
+    }
+
+    #[test]
+    fn settings_saved_before_an_update_take_new_values_from_their_preset() {
+        for p in Intensity::PRESETS {
+            let mut old = serde_json::to_value(EngineSettings::preset(p)).expect("json");
+            old["weights"].as_object_mut().expect("w").remove("session");
+            old.as_object_mut().expect("s").remove("min_correct_rate");
+            assert_eq!(EngineSettings::from_stored(&old), EngineSettings::preset(p));
+        }
+        let edited = EngineSettings::from_stored(
+            &serde_json::json!({ "intensity": "custom", "weights": { "save": 2.0, "session": 0.0 } }),
+        );
+        assert_eq!(edited.weights.save, 2.0);
+        assert_eq!(edited.weights.session, 0.0, "a chosen zero stays zero");
+        assert_eq!(edited.weights.similar, 0.6);
+        assert_eq!(edited.intensity, Intensity::Custom);
     }
 
     #[test]

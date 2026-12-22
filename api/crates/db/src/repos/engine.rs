@@ -23,6 +23,8 @@ pub struct FeatureRow {
     pub assigned: bool,
     pub deadline: Option<NaiveDate>,
     pub has_question: bool,
+    pub options: i32,
+    pub elo: Option<f32>,
     pub completed_before: bool,
     pub last_completed_at: Option<DateTime<Utc>>,
     pub impressions: i32,
@@ -88,6 +90,7 @@ pub async fn features(
                 r.difficulty, coalesce(asg.mandatory, false) AS mandatory, (asg.reel_id IS NOT NULL) AS assigned,
                 asg.deadline,
                 EXISTS (SELECT 1 FROM questions q WHERE q.reel_id = r.id) AS has_question,
+                coalesce((SELECT max(jsonb_array_length(q.options)) FROM questions q WHERE q.reel_id = r.id), 4) AS options, s.elo,
                 (done.reel_id IS NOT NULL) AS completed_before, done.last_at AS last_completed_at,
                 coalesce(s.impressions, 0) AS impressions, coalesce(s.starts, 0) AS starts, coalesce(s.skips, 0) AS skips,
                 coalesce(s.completions, 0) AS completions, coalesce(s.rewatches, 0) AS rewatches,
@@ -151,7 +154,7 @@ pub async fn session_signals(
 ) -> Result<Vec<(Uuid, EngagementKind)>, DbError> {
     Ok(sqlx::query_as(
         "SELECT r.topic_id, e.kind FROM engagement_events e JOIN reels r ON r.id = e.reel_id
-         WHERE e.session_id = $1 AND e.kind <> 'impression'
+         WHERE e.session_id = $1 AND e.kind NOT IN ('impression', 'partial')
            AND e.occurred_at >= now() - interval '6 hours'
          ORDER BY e.occurred_at DESC, e.id DESC LIMIT $2",
     )
@@ -478,6 +481,7 @@ fn stats_column(kind: EngagementKind) -> &'static str {
         EngagementKind::MoreLikeThis => "more_like_this",
         EngagementKind::Useful => "useful",
         EngagementKind::NotUseful => "not_useful",
+        EngagementKind::Partial => "partials",
     }
 }
 
@@ -530,10 +534,93 @@ pub async fn bump_reel_answers(
     Ok(())
 }
 
+/// One side's Elo rating with the counts it starts from when there is no rating yet.
+#[derive(Debug, Clone, Copy, Default, sqlx::FromRow)]
+pub struct RatingRow {
+    pub rating: Option<f32>,
+    pub rated: i32,
+    pub answers: i32,
+    pub correct: i32,
+}
+
+/// The reel's question rating, locked for the update that follows.
+pub async fn question_rating(conn: &mut PgConnection, reel_id: Uuid) -> Result<RatingRow, DbError> {
+    Ok(sqlx::query_as::<_, RatingRow>(
+        "SELECT elo AS rating, elo_answers AS rated, answers, answers_correct AS correct
+         FROM reel_engagement_stats WHERE reel_id = $1 FOR UPDATE",
+    )
+    .bind(reel_id)
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or_default())
+}
+
+/// The person's ability rating, locked for the update that follows.
+pub async fn ability_rating(conn: &mut PgConnection, user_id: Uuid) -> Result<RatingRow, DbError> {
+    Ok(sqlx::query_as::<_, RatingRow>(
+        "SELECT ability AS rating, ability_answers AS rated, answers_total AS answers, answers_correct AS correct
+         FROM user_stats WHERE user_id = $1 FOR UPDATE",
+    )
+    .bind(user_id)
+    .fetch_optional(conn)
+    .await?
+    .unwrap_or_default())
+}
+
+pub async fn write_ratings(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    reel_id: Uuid,
+    ability: (f32, i32),
+    elo: (f32, i32),
+) -> Result<(), DbError> {
+    sqlx::query(
+        "INSERT INTO reel_engagement_stats (reel_id, tenant_id, elo, elo_answers) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (reel_id) DO UPDATE SET elo = $3, elo_answers = $4, updated_at = now()",
+    )
+    .bind(reel_id)
+    .bind(tenant_id)
+    .bind(elo.0)
+    .bind(elo.1)
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "INSERT INTO user_stats (user_id, tenant_id, ability, ability_answers) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (user_id) DO UPDATE SET ability = $3, ability_answers = $4",
+    )
+    .bind(user_id)
+    .bind(tenant_id)
+    .bind(ability.0)
+    .bind(ability.1)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The share of a reel this person usually watches (0..1), from their last 90 days of finishes,
+/// quick skips and partial watches. `None` until there are ten.
+pub async fn usual_watch_share(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<Option<f32>, DbError> {
+    Ok(sqlx::query_scalar(
+        "SELECT CASE WHEN count(*) >= 10 THEN avg(CASE WHEN e.kind = 'complete' THEN 1.0
+                  ELSE least(coalesce(e.watched_ms, 0)::float8 / greatest(coalesce(r.duration_ms, 30000), 1), 1.0) END)::real END
+         FROM engagement_events e JOIN reels r ON r.id = e.reel_id
+         WHERE e.user_id = $1 AND e.kind IN ('complete', 'skip', 'partial')
+           AND e.occurred_at >= now() - interval '90 days'",
+    )
+    .bind(user_id)
+    .fetch_one(conn)
+    .await?)
+}
+
 #[derive(Debug, Clone, Copy, sqlx::FromRow)]
 pub struct AnswerTotals {
     pub answers: i64,
     pub correct: i64,
+    pub ability: Option<f32>,
 }
 
 pub async fn answer_totals(
@@ -541,7 +628,7 @@ pub async fn answer_totals(
     user_id: Uuid,
 ) -> Result<AnswerTotals, DbError> {
     Ok(sqlx::query_as::<_, AnswerTotals>(
-        "SELECT coalesce(answers_total, 0)::bigint AS answers, coalesce(answers_correct, 0)::bigint AS correct
+        "SELECT coalesce(answers_total, 0)::bigint AS answers, coalesce(answers_correct, 0)::bigint AS correct, ability
          FROM (SELECT 1) one LEFT JOIN user_stats us ON us.user_id = $1",
     )
     .bind(user_id)
@@ -702,6 +789,18 @@ pub struct WeakMemoryRow {
     pub reps: i16,
     pub lapses: i16,
     pub last_result: Option<bool>,
+    pub last_answered_at: Option<DateTime<Utc>>,
+}
+
+impl WeakMemoryRow {
+    /// Chance that the person still remembers the answer.
+    pub fn recall(&self, now: DateTime<Utc>) -> f32 {
+        let days = self
+            .last_answered_at
+            .map(|at| (now - at).num_seconds().max(0) as f32 / 86_400.0)
+            .unwrap_or(365.0);
+        reelearn_domain::recall::predicted_recall(&self.into(), days)
+    }
 }
 
 impl From<&WeakMemoryRow> for reelearn_domain::recall::MemoryState {
@@ -718,26 +817,27 @@ impl From<&WeakMemoryRow> for reelearn_domain::recall::MemoryState {
 }
 
 /// Questions worth a look in practice: wrong last time, or due within three days.
+/// `any_age` returns everything the person has answered, least recently answered first, for
+/// the draw by predicted forgetting; otherwise what was wrong or falls due within three days.
 pub async fn weak_memories(
     conn: &mut PgConnection,
     user_id: Uuid,
     day: NaiveDate,
-    exclude_questions: &[Uuid],
+    any_age: bool,
     limit: i64,
 ) -> Result<Vec<WeakMemoryRow>, DbError> {
     Ok(sqlx::query_as::<_, WeakMemoryRow>(
-        "SELECT m.question_id, q.reel_id, m.due_on, m.interval_days, m.ease, m.reps, m.lapses, m.last_result
+        "SELECT m.question_id, q.reel_id, m.due_on, m.interval_days, m.ease, m.reps, m.lapses, m.last_result, m.last_answered_at
          FROM memory_states m JOIN questions q ON q.id = m.question_id
          JOIN reels r ON r.id = q.reel_id AND r.status = 'published'
-         WHERE m.user_id = $1 AND (m.last_result = false OR m.due_on <= $2 + 3)
-           AND NOT (m.question_id = ANY($3))
+         WHERE m.user_id = $1 AND ($3 OR m.last_result = false OR m.due_on <= $2 + 3)
            AND (m.last_answered_at IS NULL OR m.last_answered_at < now() - interval '6 hours')
-         ORDER BY (m.last_result = false) DESC, m.due_on, m.question_id
+         ORDER BY CASE WHEN $3 THEN m.last_answered_at END NULLS FIRST, (m.last_result = false) DESC, m.due_on, m.question_id
          LIMIT $4",
     )
     .bind(user_id)
     .bind(day)
-    .bind(exclude_questions)
+    .bind(any_age)
     .bind(limit)
     .fetch_all(conn)
     .await?)

@@ -203,6 +203,45 @@ int? nextUnitStart(List<StackCard> cards, int index) {
   return null;
 }
 
+/// The loaded queue after a skip: reels of [topicName] from [from] onwards move
+/// behind the others, so the next reel is about something else. Colleague
+/// shares, mandatory reels, reviews and pause cards keep their places.
+List<StackCard> deferTopic(
+  List<StackCard> cards, {
+  required int from,
+  required String topicName,
+}) {
+  if (from < 0 || from >= cards.length) return cards;
+  final groups = <List<StackCard>>[];
+  for (final c in cards.skip(from)) {
+    final u = c.unitIndex;
+    if (u != null && groups.isNotEmpty && groups.last.first.unitIndex == u) {
+      groups.last.add(c);
+    } else {
+      groups.add([c]);
+    }
+  }
+  bool movable(List<StackCard> g) {
+    final c = g.first;
+    return c is ReelStackCard &&
+        c.item.kind == PlanItemKind.reel &&
+        !const {'shared', 'mandatory'}.contains(c.item.practiceReason);
+  }
+
+  bool sameTopic(List<StackCard> g) =>
+      (g.first as ReelStackCard).reel.topicName == topicName;
+  final pool = groups.where(movable).toList();
+  final ordered = [
+    ...pool.where((g) => !sameTopic(g)),
+    ...pool.where(sameTopic),
+  ].iterator;
+  return List.unmodifiable([
+    ...cards.take(from),
+    for (final g in groups)
+      if (movable(g)) ...(ordered..moveNext()).current else ...g,
+  ]);
+}
+
 int unitCount(List<StackCard> cards) {
   var max = -1;
   for (final c in cards) {

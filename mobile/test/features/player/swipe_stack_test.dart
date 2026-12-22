@@ -25,6 +25,8 @@ class Harness {
   final arrivals = <int>[];
   final picks = <String>[];
   final watched = <String>[];
+  final quickSkips = <int>[];
+  final partials = <int>[];
   var closed = false;
 
   Widget build({
@@ -32,6 +34,7 @@ class Harness {
     Locale locale = const Locale('en'),
     ReelMediaBuilder? mediaBuilder,
     int initialIndex = 0,
+    Duration slowStart = const Duration(seconds: 2),
   }) =>
       wrapApp(
         Scaffold(
@@ -41,6 +44,9 @@ class Harness {
             reducedMotion: reducedMotion,
             initialIndex: initialIndex,
             mediaBuilder: mediaBuilder,
+            slowStart: slowStart,
+            onQuickSkip: (_, ms) => quickSkips.add(ms),
+            onLeftPartway: (_, ms) => partials.add(ms),
             onArrive: (_, i) => arrivals.add(i),
             onWatched: (card, _) => watched.add(card.item.id),
             onPick: (card, key) async {
@@ -221,6 +227,79 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(h.watched, [Fixtures.item1Id]);
+  });
+
+  group('a quick skip', () {
+    /// Reports [positions] (ms) once, while the card is on screen.
+    ReelMediaBuilder plays(List<int> positions) {
+      final done = <String>{};
+      return (context, req) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (req.isActive && done.add(req.reel.id)) {
+            for (final p in positions) {
+              req.onProgress(p, req.reel.durationMs);
+            }
+          }
+        });
+        return const SizedBox.expand();
+      };
+    }
+
+    testWidgets('is a reel that played and was swiped past', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(h.build(mediaBuilder: plays([1000])));
+      await tester.pumpAndSettle();
+      await swipeUp(tester);
+      expect(h.quickSkips, [1000]);
+    });
+
+    testWidgets('is a partial watch after three seconds', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(h.build(mediaBuilder: plays([9000])));
+      await tester.pumpAndSettle();
+      await swipeUp(tester);
+      expect(h.quickSkips, isEmpty);
+      expect(h.partials, [9000]);
+    });
+
+    testWidgets('is not a reel that never started', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(h.build());
+      await tester.pumpAndSettle();
+      await swipeUp(tester);
+      expect(h.arrivals, [0, 1]);
+      expect(h.quickSkips, isEmpty);
+    });
+
+    testWidgets('is not a reel that was slow to start', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(
+        h.build(mediaBuilder: plays([1000]), slowStart: Duration.zero),
+      );
+      await tester.pumpAndSettle();
+      await swipeUp(tester);
+      expect(h.quickSkips, isEmpty);
+    });
+
+    testWidgets('is not a finished reel that started again', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(h.build(mediaBuilder: plays([42000, 500])));
+      await tester.pumpAndSettle();
+      await swipeUp(tester);
+      expect(h.watched, hasLength(1));
+      expect(h.quickSkips, isEmpty);
+    });
+
+    testWidgets('is not swiping back', (tester) async {
+      final h = Harness();
+      await tester.pumpWidget(
+        h.build(mediaBuilder: plays([1000]), initialIndex: 2),
+      );
+      await tester.pumpAndSettle();
+      await swipeDown(tester);
+      expect(h.arrivals, [2, 1]);
+      expect(h.quickSkips, isEmpty);
+    });
   });
 
   testWidgets('close calls onClose', (tester) async {

@@ -12,6 +12,7 @@ pub mod phone;
 pub mod plan;
 pub mod pricing;
 pub mod recall;
+pub mod reminders;
 pub mod streak;
 
 pub use enums::*;

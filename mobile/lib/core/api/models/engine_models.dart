@@ -11,7 +11,8 @@ enum EngagementKind {
   notRelevant('not_relevant'),
   moreLikeThis('more_like_this'),
   useful('useful'),
-  notUseful('not_useful');
+  notUseful('not_useful'),
+  partial('partial');
 
   const EngagementKind(this.wire);
   final String wire;
@@ -184,6 +185,7 @@ class NextBatch {
     required this.budget,
     this.autoplayNext = true,
     this.peerSharing = true,
+    this.adaptOnDevice = false,
   });
 
   factory NextBatch.fromJson(Json j) => NextBatch(
@@ -194,6 +196,7 @@ class NextBatch {
         budget: PracticeBudget.fromJson(asJsonOrNull(j, 'budget') ?? const {}),
         autoplayNext: asBool(j, 'autoplay_next', fallback: true),
         peerSharing: asBool(j, 'peer_sharing', fallback: true),
+        adaptOnDevice: asBool(j, 'adapt_on_device'),
       );
 
   final String sessionId;
@@ -201,6 +204,10 @@ class NextBatch {
   final PracticeBudget budget;
   final bool autoplayNext;
   final bool peerSharing;
+
+  /// Whether loaded reels may be reordered after a quick skip. False when the
+  /// person switched personalisation off.
+  final bool adaptOnDevice;
 }
 
 enum TopicPreference {

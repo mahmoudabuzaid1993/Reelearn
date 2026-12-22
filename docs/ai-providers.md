@@ -54,7 +54,7 @@ their names in the WhatsApp settings; a purpose with no template is sent as plai
 |---|---|---|
 | `template_otp` | Authentication, with a copy-code button | the code |
 | `template_invite` | Utility | first name, company, link |
-| `template_reminder` | Utility | first name |
+| `template_reminder` (a comma-separated list rotates) | Utility | first name |
 | `template_review` | Utility | first name, reel title, link |
 
 **Webhooks.** `POST /v1/webhooks/whatsapp` is accepted when its signature matches the platform's

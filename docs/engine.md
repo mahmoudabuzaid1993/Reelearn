@@ -23,6 +23,7 @@ Code: pure ranking in `api/crates/domain/src/engine/`, loading in `api/crates/db
 | impression | the ranker, with score and reason | 0 |
 | start | `/me/watch` with 0 ms, or `/me/events` | +0.05 |
 | skip (left before 3 s) | `/me/events`, or a short `/me/watch` | −0.6 |
+| partial (left between 3 s and 90 %) | `/me/events` | −0.2, only when the person stayed for less than their own usual share (from ten watches); not used within the session |
 | complete (past 90 %) | `/me/watch` | +1 |
 | rewatch | `/me/events` | +1.5 |
 | save / unsave | `/me/saved/{id}` | +2 / −1 |
@@ -30,6 +31,8 @@ Code: pure ranking in `api/crates/domain/src/engine/`, loading in `api/crates/db
 | not_relevant ("not for me") | `/me/events` | −4 |
 | more_like_this | `/me/events` | +3 |
 | correct / wrong answer | `/me/answers` | +0.4 / +0.15 |
+
+The phone reports a skip or a partial watch only for a reel that started playing within two seconds, was left going forward, and was not finished before. A reel that failed to load says nothing about interest.
 
 Interest is a time-decayed sum that is **not normalised**, so ten completions count ten times. This follows Meta's note on HSTU that the intensity of a preference is itself a signal. Each event decays the stored score to now, then adds:
 
@@ -45,13 +48,13 @@ Each prediction is a smoothed rate, pulled toward a prior until there is evidenc
 
 - **P(complete)** is the reel's completion rate, smoothed toward the company's rate for reels **of the same length band**. The value model uses the *lift*, P(complete) divided by the band rate, so a 70-second reel finished by 60 % beats a 15-second reel finished by 75 % when their bands average 40 % and 90 %. This is Meta's "watch more than 95 % of users for reels of the same length" and Kuaishou's duration debiasing, reduced to five bands.
 - **P(skip under 3 s)**, **P(save)**, **P(share)** and **P(not for me)**. A muted topic makes P(not for me) 1.
-- **P(correct)** is the question's answer rate, or a prior from the studio's difficulty rating (1 to 5) until 8 answers exist. It is shifted in logit space by the person's own answer rate.
+- **P(correct)** compares two Elo ratings, the person's ability and the question's difficulty, with a floor for guessing: `g + (1 − g)·σ(ability − difficulty)`, `g = 1 / options`. Only a person's first answer to a question moves the ratings. Before that, difficulty starts from the answer rate so far, pulled toward the studio's rating (1 to 5), and ability from the person's answer rate.
 
 The score:
 
 ```text
 score = w_completion · lift/2                         (lift capped at 2)
-      + w_learning   · max(0, 1 − ((P(correct) − target)/0.3)²)
+      + w_learning   · max(0, 1 − (distance of P(correct) from the band / 0.3)²)
       + w_save       · min(10·P(save), 1.5)
       + w_share      · min(20·P(share), 1.5)
       + w_interest   · (tanh(interest/5) + 0.5 if followed)
@@ -77,17 +80,21 @@ The last four terms were added in the second round (research: [research/reels-en
 
 These four are personalisation or colleague activity: they are zero for someone who switched personalisation off, and trending is zero when the company switched colleague activity off.
 
-The scale factors put every term on roughly 0 to 1, so the weights read as relative importance. The learning term peaks at the target answer rate, 85 % by default, following the "85 % rule" for learning.
+The scale factors put every term on roughly 0 to 1, so the weights read as relative importance. The learning term is full inside a band of answer rates, 70 to 85 % by default, and falls to zero 30 points outside it. The band is set for four options and moved for other counts, so it stands for the same share of people who really know. Its edges are our choice; trials support "neither very easy nor very hard" but publish no optimum.
+
+**Job-title fit.** When role matching is on, TypeSafe Jev's judgement of how relevant a reel is to the person's job title adds up to ±3 interest, fading out over the person's first 25 signals.
 
 ## 4. Re-ranking
 
 1. **Colleague shares first.** At most two per batch, then the share is marked opened when the reel starts.
 2. **Exploration.** In each slot, with probability `exploration_rate`, the best reel with fewer than 30 impressions is chosen by an upper-confidence bonus `√(ln N / (n + 1))`. A person with no interest history gets 2.5 times the rate for their first 20 items. The draw is seeded by person, session and position, so a request ranks the same way twice.
 3. **Diversity.** No more than `max_same_topic_in_row` reels of one topic in a row. On top of that hard rule, each reel of a topic already in the batch multiplies the next one's score by `topic_fatigue` (0.85 by default; 1 switches it off). Mandatory reels are never discounted.
-4. **Reviews.** Every `review_every` reels, a spaced-repetition question the person got wrong or that is due within three days.
+4. **Reviews.** Every `review_every` reels, a question answered before, after its reel plays again. With `review_by_forgetting` on it is drawn with weight 1 − predicted recall (FSRS-6 curve; nothing above 95 %). Off, it is one the person got wrong or that is due within three days.
 5. **Muted topics** are dropped unless mandatory.
 
-The daily plan uses the same value model to order its new reels after mandatory ones. Its caps and review rules are unchanged.
+The daily plan uses the same value model to order its new reels after mandatory ones. Its caps are unchanged; with `review_by_forgetting` on, the due review most likely forgotten comes first.
+
+**On the phone.** After a quick skip or "not for me" in practice, loaded reels of that topic move behind the others without waiting for the next batch. Shared, mandatory and review reels stay put. The batch says `adapt_on_device: false` when the person switched personalisation off.
 
 ## 5. Practice sessions and the budget
 
@@ -100,6 +107,8 @@ Practice closes, with `budget.stop` saying why, when any of these holds:
 - it is outside the delivery windows and the company does not allow practice outside work hours
 - the daily or session minutes are spent
 - nothing is left to show
+
+With `autoplay_next` on, the stack moves to the next reel by itself after an answer.
 
 The phone shows a pause card every `break_reminder_minutes`. Reels finished in the last three days are left out of practice.
 
@@ -121,6 +130,8 @@ Presets are our choices; editing any value makes the settings **Custom**.
 | Same topic in a row | 1 | 2 | 2 | 3 | 1 to 5 |
 | Repeat-topic discount | 0.80 | 0.85 | 0.90 | 0.95 | 0.5 to 1 |
 | Review every N reels | never | 4 | 5 | 6 | 0 to 10 |
+| Review by predicted forgetting | on | on | on | on | |
+| Answer-rate band | 70–85 % | 70–85 % | 70–85 % | 70–85 % | 50 to 95 % |
 | Remind at each person's usual time | off | on | on | on | |
 | Ask "was this useful?" every N reels | never | 12 | 10 | 8 | 0 to 50 |
 | Session / also-finished weight | 0.5 / 0.3 | 1.0 / 0.6 | 1.4 / 0.9 | 1.8 / 1.2 | 0 to 5 |
@@ -137,6 +148,8 @@ Admins use **Learning engine** in the console, or the API directly:
 
 Every change is in the audit log with the before and after values.
 
+A setting added after a company saved its page takes its value from the preset that company chose, so an update never switches a new method off unnoticed (`EngineSettings::from_stored`).
+
 ## 7. Guardrails that are not tunable
 
 - **"Not for me" and quick skips always count.** Their weights cannot go below 1, because they are the person's own signals.
@@ -147,7 +160,7 @@ Every change is in the audit log with the before and after values.
 - **Reminders only inside delivery windows**, only for people with reminders on, never more than the company's daily number, and never within the "remind after" interval of the last one.
 - **No emotion inference.** The EU AI Act (Article 5(1)(f)) bans inferring emotions at work, and attention monitoring is given as an example. Nothing here reads mood or attention.
 - **No variable rewards.** This is Reelearn's own choice. The AI Act does not name them; regulators discuss them as manipulative design.
-- **The Maximum preset** (no caps, no pause card, practice outside work hours, three reminders a day) matches what the European Commission objected to in its preliminary findings against TikTok in February 2026. Those rules do not bind a workplace learning app for adults, but a company choosing Maximum should know.
+- **The Maximum preset** (no caps, no pause card, practice outside work hours, three reminders a day) matches what the European Commission objected to against TikTok, which it fined €1.91 billion on 17 December 2026. Those rules bind very large public platforms and do not bind a workplace learning app for adults, but a company choosing Maximum should know.
 
 ## 8. Insights
 
@@ -172,7 +185,7 @@ The scheduler enqueues `engine_hourly` per tenant once an hour. It:
 - recomputes the duration-band baselines from the running reel statistics
 - rebuilds the 7-day colleague activity table (`cohort_reel_stats`) from the event log
 - rebuilds `reel_similarity`, each reel's trend and each person's best hour (the start of their busiest two-hour stretch, from ten starts)
-- schedules re-engagement reminders, which `send_delivery` sends like any other reminder. With `smart_send_time` on, a person whose best hour is known is reminded only in that hour or the one before it
+- schedules re-engagement reminders, which `send_delivery` sends like any other reminder. With `smart_send_time` on, a person whose best hour is known is reminded only in that hour or the one before it. Each reminder uses the wording that person saw longest ago (`domain::reminders`, stored in `deliveries.template`), and one welcome-back line after seven days away. When WhatsApp templates are set, the words are the template's; a comma-separated list in `template_reminder` rotates
 
 Partition maintenance covers `engagement_events`.
 
@@ -180,8 +193,8 @@ Partition maintenance covers `engagement_events`.
 
 | Where | What |
 |---|---|
-| `domain::engine` (24 unit tests) | presets and validation, interest decay, duration normalisation, skips, interest and mute, shares first, topic runs, reproducible exploration, the learning term's peak, zero weights, urgency, the budget |
-| `api/tests/engine.rs` (7 HTTP tests on Postgres) | practice batches and impressions, the budget closing by settings and by session time, signals moving interest and statistics, follow and mute, sharing and its access rules, admin tuning with validation and audit, insights, personalisation off |
+| `domain::engine` (42 unit tests) | presets and validation, interest decay, duration normalisation, skips, interest and mute, shares first, topic runs, reproducible exploration, the learning term's peak, zero weights, urgency, the budget |
+| `api/tests/engine.rs` (11 HTTP tests on Postgres) | practice batches and impressions, the budget closing by settings and by session time, signals moving interest and statistics, follow and mute, sharing and its access rules, admin tuning with validation and audit, insights, personalisation off |
 | `web` | settings logic (vitest), and Playwright for switching preset, tuning and saving as Custom, and the insights tab |
 | `mobile` | the practice controller (batches, the end card, practice off, pause cards and the session cap, signals), the practice screen (reason line, send to a colleague, "not for me"), "Your topics", "Keep going" |
 
