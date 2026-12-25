@@ -409,6 +409,23 @@ pub async fn record_answer(
     users::touch_last_seen(tx.conn(), ctx.user.id).await?;
     invalidate_plan_cache(state, tenant_id, ctx.user.id).await;
 
+    let decision = views::reel_format(&reel) == ReelFormat::Decision;
+    let chosen = options.iter().find(|o| o.key == req.chosen_key);
+    // How colleagues chose: after the answer only, never for a small group, and not when the
+    // company switched colleague activity off.
+    let choice_shares = if crate::services::engine::settings(ctx).social_proof {
+        let counts = learning::first_choice_counts(tx.conn(), reel.id).await?;
+        let keys: Vec<String> = options.iter().map(|o| o.key.clone()).collect();
+        reelearn_domain::decision::choice_shares(&counts, &keys)
+    } else {
+        None
+    };
+    let outcome_video_url = if decision {
+        crate::services::media::signed_url(state, reel.outcome_video_key.as_deref()).await
+    } else {
+        None
+    };
+
     Ok(AnswerOutcome {
         is_correct,
         correct_key: question.correct_key.clone(),
@@ -416,6 +433,15 @@ pub async fn record_answer(
         next_due_on: next.due_on,
         plan_status,
         stats: views::user_stats(Some(&stats_row)),
+        grade: chosen.and_then(|o| o.grade.clone()).filter(|_| decision),
+        consequence: chosen
+            .and_then(|o| o.consequence.clone())
+            .filter(|_| decision),
+        outcome_duration_ms: reel
+            .outcome_duration_ms
+            .filter(|_| outcome_video_url.is_some()),
+        outcome_video_url,
+        choice_shares,
     })
 }
 

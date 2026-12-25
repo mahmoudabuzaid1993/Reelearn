@@ -146,6 +146,7 @@ async fn submit_recording(
             compliance_tag: None,
             consent_confirmed: true,
             created_by: auth.user_id,
+            format: "lesson",
         },
     )
     .await?;

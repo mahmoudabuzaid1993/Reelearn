@@ -70,7 +70,12 @@ pub struct ScriptInput {
     pub reel_count: usize,
     pub brief: Option<String>,
     pub presenter_name: String,
+    /// Decision reels: each script is a scene that stops at the moment of decision.
+    pub decision: bool,
 }
+
+/// Added to the script prompt for decision reels.
+pub const DECISION_SCENE_RULES: &str = " These are decision reels: each script is a 20-30 second scene, told to the viewer in the second person, that sets up one hard workplace moment from the source and stops at the instant the employee must decide. Do not say what the right action is, and do not ask the question.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReelScript {
@@ -106,23 +111,234 @@ impl ReelScript {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// What a decision reel adds to one option.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct OptionExtra {
+    /// What happens next when this option is chosen.
+    pub consequence: String,
+    /// `best`, `acceptable` or `poor`.
+    pub grade: String,
+    /// Decision-style poles (`reelearn_domain::decision::AXES`).
+    pub traits: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct QuestionDraft {
     pub prompt: String,
     pub options: Vec<(String, String)>,
     pub correct_key: String,
+    /// For a decision reel: what the company's policy says.
     pub explanation: String,
+    /// Decision reels only: one entry per option, in the same order. Empty for a lesson.
+    #[serde(default)]
+    pub extras: Vec<OptionExtra>,
+    /// Decision reels only: the script of the clip that shows the best option done well.
+    #[serde(default)]
+    pub outcome_script: Option<String>,
 }
 
 impl QuestionDraft {
+    pub fn is_decision(&self) -> bool {
+        !self.extras.is_empty() && self.extras.len() == self.options.len()
+    }
+
     pub fn options_json(&self) -> serde_json::Value {
+        let decision = self.is_decision();
         serde_json::Value::Array(
             self.options
                 .iter()
-                .map(|(k, t)| serde_json::json!({ "key": k, "text": t }))
+                .enumerate()
+                .map(|(i, (k, t))| {
+                    if decision {
+                        let e = &self.extras[i];
+                        serde_json::json!({ "key": k, "text": t, "consequence": e.consequence, "grade": e.grade, "traits": e.traits })
+                    } else {
+                        serde_json::json!({ "key": k, "text": t })
+                    }
+                })
                 .collect(),
         )
     }
+
+    /// Read a stored question back (`questions.options` is the JSON `options_json` wrote).
+    pub fn from_stored(
+        prompt: String,
+        options: &serde_json::Value,
+        correct_key: String,
+        explanation: String,
+    ) -> QuestionDraft {
+        let rows: Vec<&serde_json::Value> = options
+            .as_array()
+            .map(|a| a.iter().collect())
+            .unwrap_or_default();
+        let opts: Vec<(String, String)> = rows
+            .iter()
+            .filter_map(|o| {
+                Some((
+                    o["key"].as_str()?.to_string(),
+                    o["text"].as_str()?.to_string(),
+                ))
+            })
+            .collect();
+        let extras: Vec<OptionExtra> = rows
+            .iter()
+            .filter(|o| o["key"].is_string() && o["text"].is_string())
+            .filter_map(|o| {
+                Some(OptionExtra {
+                    consequence: o["consequence"].as_str()?.to_string(),
+                    grade: o["grade"].as_str().unwrap_or("poor").to_string(),
+                    traits: o["traits"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|t| t.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                })
+            })
+            .collect();
+        let extras = if extras.len() == opts.len() {
+            extras
+        } else {
+            Vec::new()
+        };
+        QuestionDraft {
+            prompt,
+            options: opts,
+            correct_key,
+            explanation,
+            extras,
+            outcome_script: None,
+        }
+    }
+
+    /// A translation keeps the master's grades and traits (they are not language), and falls
+    /// back to the master's consequences when the translator dropped them.
+    pub fn carry_decision_from(&mut self, master: &QuestionDraft) {
+        if !master.is_decision() {
+            self.extras.clear();
+            return;
+        }
+        let translated = self.is_decision();
+        let mut extras = Vec::with_capacity(self.options.len());
+        for (i, (key, _)) in self.options.iter().enumerate() {
+            let Some(m) = master
+                .options
+                .iter()
+                .position(|(k, _)| k == key)
+                .map(|j| &master.extras[j])
+            else {
+                self.extras.clear();
+                return;
+            };
+            extras.push(OptionExtra {
+                consequence: if translated && !self.extras[i].consequence.trim().is_empty() {
+                    self.extras[i].consequence.clone()
+                } else {
+                    m.consequence.clone()
+                },
+                grade: m.grade.clone(),
+                traits: m.traits.clone(),
+            });
+        }
+        self.extras = extras;
+        self.correct_key = master.correct_key.clone();
+    }
+}
+
+/// The instruction every script writer gets for the decision after a scene.
+pub fn decision_prompt(script: &str, language: &str, source: &str) -> String {
+    let traits: Vec<&str> = reelearn_domain::decision::AXES
+        .iter()
+        .flat_map(|(_, low, high)| [*low, *high])
+        .collect();
+    format!(
+        "Language: {language}\nScene script (it ends at the moment of decision):\n{script}\n\nCompany source text (the policy to follow):\n{}\n\nWrite the decision that follows the scene. prompt: the question, at most 90 characters. options: exactly three, keys A, B and C, each a believable thing a real employee might do, at most 90 characters, in random order. For each option give consequence (one or two concrete sentences on what happens next, without judging the person), grade (best for the single option the source supports, acceptable or poor for the others) and traits (zero to two of: {}; they describe how that option decides, never whether it is right). correct_key: the key of the best option. explanation: one sentence on what the company's policy says, taken from the source and never invented. outcome_script: 15-25 seconds, spoken, showing the best option done well.",
+        source.chars().take(12_000).collect::<String>(),
+        traits.join(", ")
+    )
+}
+
+/// Parse and check a model's decision. One option is best and it is the correct one; unknown
+/// grades become `poor` and unknown traits are dropped.
+pub fn decision_from_json(v: &serde_json::Value) -> Result<QuestionDraft, ProviderError> {
+    use reelearn_domain::decision::{is_trait, GRADES};
+    let rows = v["options"].as_array().cloned().unwrap_or_default();
+    let correct_key = v["correct_key"].as_str().unwrap_or_default().to_string();
+    let mut options = Vec::new();
+    let mut extras = Vec::new();
+    for o in &rows {
+        let (Some(key), Some(text), Some(consequence)) = (
+            o["key"].as_str(),
+            o["text"].as_str(),
+            o["consequence"].as_str(),
+        ) else {
+            return Err(ProviderError::Rejected(
+                "decision option is incomplete".into(),
+            ));
+        };
+        if text.trim().is_empty() || consequence.trim().is_empty() {
+            return Err(ProviderError::Rejected(
+                "decision option is incomplete".into(),
+            ));
+        }
+        let grade = if key == correct_key {
+            "best"
+        } else {
+            match o["grade"].as_str() {
+                Some(g) if g != "best" && GRADES.contains(&g) => g,
+                _ => "poor",
+            }
+        };
+        let mut traits: Vec<String> = o["traits"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|t| t.as_str())
+                    .filter(|t| is_trait(t))
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        traits.sort();
+        traits.dedup();
+        traits.truncate(2);
+        options.push((key.to_string(), text.trim().to_string()));
+        extras.push(OptionExtra {
+            consequence: consequence.trim().to_string(),
+            grade: grade.to_string(),
+            traits,
+        });
+    }
+    let prompt = v["prompt"].as_str().unwrap_or_default().trim().to_string();
+    let explanation = v["explanation"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let mut keys: Vec<&String> = options.iter().map(|(k, _)| k).collect();
+    keys.sort();
+    keys.dedup();
+    if prompt.is_empty()
+        || explanation.is_empty()
+        || !(2..=5).contains(&options.len())
+        || keys.len() != options.len()
+        || !options.iter().any(|(k, _)| *k == correct_key)
+    {
+        return Err(ProviderError::Rejected("decision is incomplete".into()));
+    }
+    Ok(QuestionDraft {
+        prompt,
+        options,
+        correct_key,
+        explanation,
+        extras,
+        outcome_script: v["outcome_script"]
+            .as_str()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty()),
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -197,6 +413,14 @@ pub trait ScriptWriter: Send + Sync {
         &self,
         script: &str,
         language: &str,
+    ) -> Result<QuestionDraft, ProviderError>;
+    /// The decision after a scene: options with consequences, grades and traits, the policy
+    /// line and the script of the outcome clip. `source` is the company's own text.
+    async fn write_decision(
+        &self,
+        script: &str,
+        language: &str,
+        source: &str,
     ) -> Result<QuestionDraft, ProviderError>;
     async fn translate(
         &self,
@@ -759,5 +983,140 @@ mod tests {
     fn placeholder_mp4_has_ftyp_box() {
         let bytes = placeholder_mp4();
         assert_eq!(&bytes[4..8], b"ftyp");
+    }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn model_answer() -> serde_json::Value {
+        json!({
+            "prompt": "What do you do now?",
+            "options": [
+                { "key": "A", "text": "Refund in cash", "consequence": "The till is short tonight.", "grade": "best", "traits": ["flexible", "nonsense", "customer_first", "bold"] },
+                { "key": "B", "text": "Look it up", "consequence": "You find the sale.", "grade": "acceptable", "traits": ["by_the_book"] },
+                { "key": "C", "text": "Call the supervisor", "consequence": "The queue grows.", "grade": "wonderful", "traits": [] }
+            ],
+            "correct_key": "B",
+            "explanation": "Policy: look the purchase up first.",
+            "outcome_script": "  Step by step.  "
+        })
+    }
+
+    #[test]
+    fn only_the_correct_option_is_best_and_unknown_values_are_dropped() {
+        let d = decision_from_json(&model_answer()).expect("decision");
+        assert!(d.is_decision());
+        let grades: Vec<&str> = d.extras.iter().map(|e| e.grade.as_str()).collect();
+        assert_eq!(
+            grades,
+            ["poor", "best", "poor"],
+            "a model cannot name a second best, or invent a grade"
+        );
+        assert_eq!(
+            d.extras[0].traits,
+            ["bold", "customer_first"],
+            "known traits only, two at most"
+        );
+        assert_eq!(d.outcome_script.as_deref(), Some("Step by step."));
+        let stored = d.options_json();
+        assert_eq!(stored[1]["grade"], "best");
+        assert_eq!(stored[0]["consequence"], "The till is short tonight.");
+    }
+
+    #[test]
+    fn an_incomplete_decision_is_refused() {
+        let mut v = model_answer();
+        v["options"][2]["consequence"] = json!(" ");
+        assert!(
+            decision_from_json(&v).is_err(),
+            "every option needs a consequence"
+        );
+        let mut v = model_answer();
+        v["explanation"] = json!("");
+        assert!(
+            decision_from_json(&v).is_err(),
+            "the policy line is required"
+        );
+        let mut v = model_answer();
+        v["correct_key"] = json!("Z");
+        assert!(decision_from_json(&v).is_err());
+        let mut v = model_answer();
+        v["options"][1]["key"] = json!("A");
+        assert!(decision_from_json(&v).is_err(), "keys are unique");
+    }
+
+    #[test]
+    fn a_translation_keeps_the_masters_grades_and_traits() {
+        let master = decision_from_json(&model_answer()).expect("decision");
+        let stored = QuestionDraft::from_stored(
+            master.prompt.clone(),
+            &master.options_json(),
+            master.correct_key.clone(),
+            master.explanation.clone(),
+        );
+        assert_eq!(
+            stored.extras, master.extras,
+            "a stored decision reads back whole"
+        );
+
+        // The translator returned consequences but, as always, no grades or traits.
+        let mut t = QuestionDraft {
+            prompt: "ماذا تفعل الآن؟".into(),
+            options: vec![
+                ("A".into(), "نقداً".into()),
+                ("B".into(), "أبحث".into()),
+                ("C".into(), "المشرف".into()),
+            ],
+            correct_key: "A".into(),
+            explanation: "السياسة".into(),
+            extras: ["أ", "ب", "ج"]
+                .iter()
+                .map(|c| OptionExtra {
+                    consequence: c.to_string(),
+                    grade: "poor".into(),
+                    traits: vec![],
+                })
+                .collect(),
+            outcome_script: None,
+        };
+        t.carry_decision_from(&master);
+        assert_eq!(
+            t.correct_key, "B",
+            "the best option does not change with the language"
+        );
+        assert_eq!(t.extras[1].grade, "best");
+        assert_eq!(t.extras[1].consequence, "ب");
+        assert_eq!(t.extras[0].traits, master.extras[0].traits);
+
+        // The translator dropped the consequences: the master's are kept rather than none.
+        let mut t = QuestionDraft {
+            prompt: "x".into(),
+            options: vec![
+                ("A".into(), "a".into()),
+                ("B".into(), "b".into()),
+                ("C".into(), "c".into()),
+            ],
+            correct_key: "B".into(),
+            ..Default::default()
+        };
+        t.carry_decision_from(&master);
+        assert!(t.is_decision());
+        assert_eq!(t.extras[2].consequence, "The queue grows.");
+
+        // A lesson stays a lesson.
+        let lesson = QuestionDraft {
+            options: vec![("A".into(), "a".into())],
+            ..Default::default()
+        };
+        let mut t = QuestionDraft {
+            options: vec![("A".into(), "a".into())],
+            extras: vec![OptionExtra::default()],
+            ..Default::default()
+        };
+        t.carry_decision_from(&lesson);
+        assert!(!t.is_decision());
     }
 }

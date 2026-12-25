@@ -87,6 +87,7 @@ The scale factors put every term on roughly 0 to 1, so the weights read as relat
 ## 4. Re-ranking
 
 1. **Colleague shares first.** At most two per batch, then the share is marked opened when the reel starts.
+   Next comes the following part of a series the person has started (a fixed boost of 2.0, reason `series`), whether or not they switched personalisation off: they chose to start it. See [formats.md](formats.md).
 2. **Exploration.** In each slot, with probability `exploration_rate`, the best reel with fewer than 30 impressions is chosen by an upper-confidence bonus `√(ln N / (n + 1))`. A person with no interest history gets 2.5 times the rate for their first 20 items. The draw is seeded by person, session and position, so a request ranks the same way twice.
 3. **Diversity.** No more than `max_same_topic_in_row` reels of one topic in a row. On top of that hard rule, each reel of a topic already in the batch multiplies the next one's score by `topic_fatigue` (0.85 by default; 1 switches it off). Mandatory reels are never discounted.
 4. **Reviews.** Every `review_every` reels, a question answered before, after its reel plays again. With `review_by_forgetting` on it is drawn with weight 1 − predicted recall (FSRS-6 curve; nothing above 95 %). Off, it is one the person got wrong or that is due within three days.
@@ -212,6 +213,7 @@ A learning profile says how someone likes to learn. It is for planning content a
 | How they use the app | explorer, specialist, finisher, selective, collector, sharer, rewatcher, each with its own threshold | ten starts |
 | Where each topic stands | share of questions remembered on a spaced review: starting, building, solid, strong | three questions |
 | What the engine would show next | the ranker's top three, without exploration | always |
+| How they tend to decide | which traits the options they chose in decision reels carry, on six two-pole axes | four choices on an axis, and only with the company's separate decision-style switch on ([formats.md](formats.md), section 5) |
 
 Rules, in `domain::engine::profile` (pure) and `services::profiles`:
 

@@ -7,6 +7,7 @@ import '../../../app/widgets.dart';
 import '../../../core/api/models/models.dart';
 import '../../../core/errors/app_error.dart';
 import '../../../core/providers.dart';
+import '../../series/presentation/series_widgets.dart';
 import '../data/library_repository.dart';
 
 class SavedScreen extends ConsumerStatefulWidget {
@@ -250,6 +251,12 @@ class ReelTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (card.format == ReelFormat.decision)
+                  const PositionedDirectional(
+                    bottom: 6,
+                    start: 8,
+                    child: DecisionLabel(),
+                  ),
                 PositionedDirectional(
                   bottom: 6,
                   end: 8,

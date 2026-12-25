@@ -4,11 +4,14 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'locale.dart';
 
-/// Brand tokens. No gradients, no emoji, mint only for feedback.
+/// Brand tokens. No gradients, no emoji, mint and amber only for feedback.
 abstract final class Brand {
   static const ink = Color(0xFF0D2B3E);
   static const coral = Color(0xFFFF6257);
   static const mint = Color(0xFF2EC4B6);
+
+  /// A gentle "there is a stronger choice" accent. Never red.
+  static const amber = Color(0xFFC98A1B);
   static const paper = Color(0xFFF6F7F5);
   static const night = Color(0xFF081822);
   static const slate = Color(0xFF5B6B78);

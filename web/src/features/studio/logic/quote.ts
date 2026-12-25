@@ -9,7 +9,12 @@ export const CREDIT_RATES = {
   captions: 1, // per reel per language
 } as const;
 
-export type QuoteInput = Pick<GenerationRequest, "reel_count" | "languages" | "style">;
+export type QuoteInput = Pick<GenerationRequest, "reel_count" | "languages" | "style" | "format">;
+
+/** A decision reel is two clips: the scene up to the choice, then the outcome. */
+export function clipsPerReel(format: QuoteInput["format"]): number {
+  return format === "decision" ? 2 : 1;
+}
 
 export interface QuoteLine {
   step: string;
@@ -23,7 +28,7 @@ export function quoteLines(input: QuoteInput): QuoteLine[] {
   return [
     { step: "script", credits: reels * CREDIT_RATES.script },
     { step: "question", credits: reels * CREDIT_RATES.question },
-    { step: "render", credits: reels * CREDIT_RATES.render[input.style] },
+    { step: "render", credits: reels * CREDIT_RATES.render[input.style] * clipsPerReel(input.format) },
     { step: "dub", credits: reels * extraLanguages * CREDIT_RATES.dub },
     { step: "captions", credits: reels * languages * CREDIT_RATES.captions },
   ].filter((line) => line.credits > 0);

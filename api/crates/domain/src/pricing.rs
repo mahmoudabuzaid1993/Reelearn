@@ -42,6 +42,8 @@ pub struct GenerationQuoteInput {
     pub style: GenerationStyle,
     /// False when the source already has an extraction on file.
     pub needs_extraction: bool,
+    /// Decision reels render two clips each: the scene and the outcome.
+    pub decision: bool,
 }
 
 pub fn quote_generation(input: &GenerationQuoteInput) -> Quote {
@@ -65,7 +67,7 @@ pub fn quote_generation(input: &GenerationQuoteInput) -> Quote {
     });
     lines.push(QuoteLine {
         step: GenStep::Render.to_string(),
-        credits: render_per_reel(input.style) * reels,
+        credits: render_per_reel(input.style) * reels * if input.decision { 2 } else { 1 },
     });
     lines.push(QuoteLine {
         step: GenStep::Voice.to_string(),
@@ -84,7 +86,8 @@ pub fn quote_generation(input: &GenerationQuoteInput) -> Quote {
     let cost = lines.iter().map(|l| l.credits).sum();
     Quote {
         cost_credits: cost,
-        estimated_minutes: estimate_minutes(reels, langs),
+        estimated_minutes: estimate_minutes(reels, langs)
+            + if input.decision { 2 * reels } else { 0 },
         breakdown: lines,
     }
 }
@@ -163,6 +166,7 @@ mod tests {
             language_count: 1,
             style: GenerationStyle::AiAvatar,
             needs_extraction: true,
+            decision: false,
         });
         // extract 2 + script 9 + question 3 + render 60 + voice 12 + caption 3 = 89
         assert_eq!(q.cost_credits, 89);
@@ -177,6 +181,7 @@ mod tests {
             language_count: 3,
             style: GenerationStyle::Broll,
             needs_extraction: false,
+            decision: false,
         });
         // script 6 + question 2 + render 24 + voice 4*2*3=24 + caption 1*2*3=6 + translate 3*2*2=12 = 74
         assert_eq!(q.cost_credits, 74);
@@ -194,12 +199,14 @@ mod tests {
             language_count: 1,
             style: GenerationStyle::Motion,
             needs_extraction: false,
+            decision: false,
         });
         let b = quote_generation(&GenerationQuoteInput {
             reel_count: 1,
             language_count: 1,
             style: GenerationStyle::Broll,
             needs_extraction: false,
+            decision: false,
         });
         assert!(m.cost_credits > b.cost_credits);
     }
@@ -225,8 +232,35 @@ mod tests {
             language_count: 0,
             style: GenerationStyle::Broll,
             needs_extraction: false,
+            decision: false,
         });
         assert_eq!(q.cost_credits, 0);
         assert_eq!(q.estimated_minutes, 1);
+    }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+
+    #[test]
+    fn a_decision_reel_costs_two_renders() {
+        let base = GenerationQuoteInput {
+            reel_count: 3,
+            language_count: 1,
+            style: GenerationStyle::AiAvatar,
+            needs_extraction: false,
+            decision: false,
+        };
+        let lesson = quote_generation(&base);
+        let decision = quote_generation(&GenerationQuoteInput {
+            decision: true,
+            ..base.clone()
+        });
+        assert_eq!(
+            decision.cost_credits - lesson.cost_credits,
+            3 * render_per_reel(GenerationStyle::AiAvatar)
+        );
+        assert!(decision.estimated_minutes > lesson.estimated_minutes);
     }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LearnerProfile, ProfileOverview } from "@/lib/api/types";
-import { busiestWeekday, filterPeople, hasEvidence, hourLabel, levelTone, riskTone, shownBuckets } from "../profiles";
+import { axisPosition, busiestWeekday, decisionStyleState, filterPeople, hasEvidence, hourLabel, leanTrait, levelTone, riskTone, shownBuckets } from "../profiles";
 
 const person = (over: Partial<ProfileOverview["people"][number]>): ProfileOverview["people"][number] => ({
   user_id: "u1",
@@ -58,5 +58,30 @@ describe("learner profiles", () => {
     expect(hasEvidence(base)).toBe(true);
     expect(hasEvidence({ ...base, personalized: false })).toBe(false);
     expect(hasEvidence({ ...base, evidence: { signals: 2, confidence: "none", window_days: 90 } })).toBe(false);
+  });
+});
+
+describe("decision style", () => {
+  const axis = { low: "cautious", high: "bold" } as const;
+
+  it("keeps the marker on the bar", () => {
+    expect(axisPosition(31.4)).toBe(31);
+    expect(axisPosition(-5)).toBe(0);
+    expect(axisPosition(140)).toBe(100);
+    expect(axisPosition(Number.NaN)).toBe(50);
+  });
+
+  it("names the pole someone leans to, or none when balanced", () => {
+    expect(leanTrait({ ...axis, lean: "low" })).toBe("cautious");
+    expect(leanTrait({ ...axis, lean: "high" })).toBe("bold");
+    expect(leanTrait({ ...axis, lean: "balanced" })).toBeNull();
+  });
+
+  it("decides what the section shows", () => {
+    const style = { decisions: 14, style: null, axes: [] };
+    expect(decisionStyleState({ personalized: false, decision_style: null, decision_style_visible_to_company: true })).toBe("hidden");
+    expect(decisionStyleState({ personalized: true, decision_style: null, decision_style_visible_to_company: false })).toBe("off");
+    expect(decisionStyleState({ personalized: true, decision_style: null, decision_style_visible_to_company: true })).toBe("not_enough");
+    expect(decisionStyleState({ personalized: true, decision_style: style, decision_style_visible_to_company: true })).toBe("shown");
   });
 });

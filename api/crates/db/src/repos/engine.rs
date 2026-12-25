@@ -202,7 +202,8 @@ pub async fn format_counts(
 }
 
 /// Whether the person may play the reel: assigned to them, already in one of their plans,
-/// sent to them by a colleague, or in the open catalogue when the company allows it.
+/// sent to them by a colleague, part of a published series, or in the open catalogue when the
+/// company allows it.
 pub async fn may_play(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -216,6 +217,9 @@ pub async fn may_play(
              EXISTS (SELECT 1 FROM topic_assignments a JOIN group_members gm ON gm.group_id = a.group_id WHERE gm.user_id = $1 AND a.topic_id = r.topic_id)
              OR EXISTS (SELECT 1 FROM daily_plan_items i JOIN daily_plans p ON p.id = i.plan_id WHERE p.user_id = $1 AND i.reel_id = r.id)
              OR EXISTS (SELECT 1 FROM reel_shares sh WHERE sh.recipient_id = $1 AND sh.reel_id = r.id)
+             OR (EXISTS (SELECT 1 FROM series_reels sr JOIN series s ON s.id = sr.series_id AND s.status = 'published' WHERE sr.reel_id = r.id)
+                 AND (NOT EXISTS (SELECT 1 FROM reel_audiences ra WHERE ra.reel_id = r.id)
+                      OR EXISTS (SELECT 1 FROM reel_audiences ra JOIN group_members gm3 ON gm3.group_id = ra.group_id AND gm3.user_id = $1 WHERE ra.reel_id = r.id)))
              OR ($3 AND t.status = 'active' AND (
                    NOT EXISTS (SELECT 1 FROM reel_audiences ra WHERE ra.reel_id = r.id)
                    OR EXISTS (SELECT 1 FROM reel_audiences ra JOIN group_members gm2 ON gm2.group_id = ra.group_id AND gm2.user_id = $1 WHERE ra.reel_id = r.id)))

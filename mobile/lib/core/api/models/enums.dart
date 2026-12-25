@@ -116,3 +116,30 @@ enum OtpChannel {
   static OtpChannel parse(Object? v) =>
       values.firstWhere((e) => e.wire == v, orElse: () => OtpChannel.whatsapp);
 }
+
+/// How a reel teaches. A decision reel stops at a hard moment and asks the
+/// person what they would do. Anything unknown plays as a lesson.
+enum ReelFormat {
+  lesson('lesson'),
+  decision('decision');
+
+  const ReelFormat(this.wire);
+  final String wire;
+
+  static ReelFormat parse(Object? v) =>
+      values.firstWhere((e) => e.wire == v, orElse: () => ReelFormat.lesson);
+}
+
+/// How the option chosen in a decision reel rates. Null for lesson reels and
+/// for values this build does not know.
+enum DecisionGrade {
+  best('best'),
+  acceptable('acceptable'),
+  poor('poor');
+
+  const DecisionGrade(this.wire);
+  final String wire;
+
+  static DecisionGrade? parse(Object? v) =>
+      values.where((e) => e.wire == v).firstOrNull;
+}

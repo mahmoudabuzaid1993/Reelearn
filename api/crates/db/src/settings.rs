@@ -46,6 +46,11 @@ pub struct ProfileSettings {
     pub enabled: bool,
     pub enabled_at: Option<DateTime<Utc>>,
     pub enabled_by: Option<uuid::Uuid>,
+    /// Admins also see each person's decision style (how they tend to choose in decision
+    /// reels). Its own switch, off by default, and only with profiles on.
+    pub decision_styles: bool,
+    pub decision_styles_at: Option<DateTime<Utc>>,
+    pub decision_styles_by: Option<uuid::Uuid>,
 }
 
 impl Default for TenantSettings {

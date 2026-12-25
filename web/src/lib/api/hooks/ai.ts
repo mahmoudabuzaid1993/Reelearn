@@ -108,9 +108,11 @@ export function useProfile(userId: string | null) {
 export function useSetProfiles() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { enabled: boolean; employees_informed?: boolean }) => unwrap(await api.PUT("/admin/profiles/settings", { body })),
+    mutationFn: async (body: { enabled: boolean; employees_informed?: boolean; decision_styles?: boolean }) => unwrap(await api.PUT("/admin/profiles/settings", { body })),
     onSuccess: (data) => {
       qc.setQueryData(["profiles"], data);
+      // Opened profiles were loaded under the old setting; mark them stale so they load again when next opened.
+      void qc.invalidateQueries({ queryKey: ["profiles"], predicate: (q) => q.queryKey.length > 1, refetchType: "none" });
       void qc.invalidateQueries({ queryKey: ["audit"] });
     },
   });

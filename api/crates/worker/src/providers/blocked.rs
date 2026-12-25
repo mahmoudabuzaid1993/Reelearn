@@ -44,6 +44,14 @@ impl ScriptWriter for Blocked {
     async fn write_question(&self, _: &str, _: &str) -> Result<QuestionDraft, ProviderError> {
         self.err()
     }
+    async fn write_decision(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<QuestionDraft, ProviderError> {
+        self.err()
+    }
     async fn translate(
         &self,
         _: &str,

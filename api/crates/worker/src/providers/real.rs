@@ -162,7 +162,7 @@ impl ScriptWriter for ClaudeWriter {
 
     async fn write_reels(&self, input: ScriptInput) -> Result<Vec<ReelScript>, ProviderError> {
         let prompt = format!(
-            "Topic: {}\nLanguage: {}\nPresenter name: {}\nSource title: {}\nBrief: {}\nKey ideas:\n{}\n\nSource text:\n{}\n\nWrite {} reels. Return {{\"reels\": [{{\"title\", \"script\" (45-60 seconds spoken, first person, concrete), \"caption_line\" (<= 70 chars), \"source_citation\", \"tags\" (2-5 short lowercase subject tags), \"difficulty\" (1 easy to 5 hard)}}]}}",
+            "Topic: {}\nLanguage: {}\nPresenter name: {}\nSource title: {}\nBrief: {}\nKey ideas:\n{}\n\nSource text:\n{}\n\nWrite {} reels. Return {{\"reels\": [{{\"title\", \"script\" (45-60 seconds spoken, first person, concrete), \"caption_line\" (<= 70 chars), \"source_citation\", \"tags\" (2-5 short lowercase subject tags), \"difficulty\" (1 easy to 5 hard)}}]}}{}",
             input.topic_name,
             input.language,
             input.presenter_name,
@@ -170,7 +170,8 @@ impl ScriptWriter for ClaudeWriter {
             input.brief.clone().unwrap_or_default(),
             input.key_ideas.join("\n"),
             input.source_text.chars().take(24_000).collect::<String>(),
-            input.reel_count
+            input.reel_count,
+            if input.decision { DECISION_SCENE_RULES } else { "" }
         );
         let v = self
             .ask(
@@ -203,6 +204,26 @@ impl ScriptWriter for ClaudeWriter {
         question_from_json(&v)
     }
 
+    async fn write_decision(
+        &self,
+        script: &str,
+        language: &str,
+        source: &str,
+    ) -> Result<QuestionDraft, ProviderError> {
+        let prompt = format!(
+            "{}\nReturn {{\"prompt\", \"options\": [{{\"key\": \"A\", \"text\", \"consequence\", \"grade\", \"traits\": []}}, ...], \"correct_key\", \"explanation\", \"outcome_script\"}}",
+            decision_prompt(script, language, source)
+        );
+        let v = self
+            .ask(
+                WRITER_SYSTEM,
+                serde_json::json!([{ "type": "text", "text": prompt }]),
+                2500,
+            )
+            .await?;
+        decision_from_json(&v)
+    }
+
     async fn translate(
         &self,
         script: &str,
@@ -211,7 +232,7 @@ impl ScriptWriter for ClaudeWriter {
         to: &str,
     ) -> Result<(String, Option<QuestionDraft>), ProviderError> {
         let q = question.map(|q| serde_json::json!({ "prompt": q.prompt, "options": q.options_json(), "correct_key": q.correct_key, "explanation": q.explanation }));
-        let prompt = format!("Translate from {from} to {to} for frontline staff; keep it spoken and simple; keep option keys.\nScript:\n{script}\nQuestion: {}\nReturn {{\"script\", \"question\": same shape or null}}", q.unwrap_or(serde_json::Value::Null));
+        let prompt = format!("Translate from {from} to {to} for frontline staff; keep it spoken and simple; keep option keys, and translate each option's consequence when it has one.\nScript:\n{script}\nQuestion: {}\nReturn {{\"script\", \"question\": same shape or null}}", q.unwrap_or(serde_json::Value::Null));
         let v = self
             .ask(
                 WRITER_SYSTEM,
@@ -274,11 +295,37 @@ fn question_from_json(v: &serde_json::Value) -> Result<QuestionDraft, ProviderEr
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    // A translated decision keeps a consequence per option; grades and traits come from the master.
+    let consequences: Vec<String> = v["options"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|o| o["key"].is_string() && o["text"].is_string())
+                .filter_map(|o| o["consequence"].as_str())
+                .filter(|c| !c.trim().is_empty())
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let extras = if consequences.len() == options.len() {
+        consequences
+            .into_iter()
+            .map(|consequence| OptionExtra {
+                consequence,
+                grade: "poor".into(),
+                traits: Vec::new(),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let draft = QuestionDraft {
         prompt: v["prompt"].as_str().unwrap_or_default().to_string(),
         options,
         correct_key: v["correct_key"].as_str().unwrap_or_default().to_string(),
         explanation: v["explanation"].as_str().unwrap_or_default().to_string(),
+        extras,
+        outcome_script: None,
     };
     if draft.prompt.is_empty()
         || draft.options.len() < 2

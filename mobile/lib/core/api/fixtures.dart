@@ -64,11 +64,17 @@ class Fixtures {
   static const question2Id = '0f3a3c2e-0000-4000-8000-0000000000q2';
   static const question3Id = '0f3a3c2e-0000-4000-8000-0000000000q3';
 
-  /// Correct keys live here, never in the learner payloads.
+  static const question4Id = '0f3a3c2e-0000-4000-8000-0000000000q4';
+  static const reelDecisionId = '0f3a3c2e-0000-4000-8000-0000000000d1';
+  static const seriesId = '0f3a3c2e-0000-4000-8000-0000000000s1';
+
+  /// Correct keys live here, never in the learner payloads. For the decision
+  /// question it is the best option.
   static const correctKeys = {
     question1Id: 'B',
     question2Id: 'B',
     question3Id: 'A',
+    question4Id: 'B',
   };
 
   static const explanations = {
@@ -76,7 +82,60 @@ class Fixtures {
     question2Id:
         'The cone warns people before anyone slips. The mop comes second.',
     question3Id: 'SAR 60,000 is the threshold. Report it the same day.',
+    question4Id:
+        'Without a receipt, offer an exchange or store credit. A cash refund needs a supervisor.',
   };
+
+  /// What happens next after each option of the decision question, and how
+  /// the option rates.
+  static const decisionOutcomes = {
+    question4Id: {
+      'A': (
+        grade: DecisionGrade.acceptable,
+        consequence:
+            'The customer leaves without the item sorted and tells the next person in line about it.',
+      ),
+      'B': (
+        grade: DecisionGrade.best,
+        consequence:
+            'The customer takes the store credit, thanks you, and the line keeps moving.',
+      ),
+      'C': (
+        grade: DecisionGrade.poor,
+        consequence:
+            'The till is short at closing and your supervisor has to explain a refund nobody approved.',
+      ),
+    },
+  };
+
+  /// How colleagues chose, per question. The API sends this only once ten
+  /// colleagues have answered and the company allows it.
+  static const choiceShares = {
+    question4Id: [
+      ChoiceShare(key: 'A', pct: 24),
+      ChoiceShare(key: 'B', pct: 62),
+      ChoiceShare(key: 'C', pct: 14),
+    ],
+    question2Id: [
+      ChoiceShare(key: 'A', pct: 31),
+      ChoiceShare(key: 'B', pct: 58),
+      ChoiceShare(key: 'C', pct: 11),
+    ],
+  };
+
+  static const outcomeDurationMs = 20000;
+
+  static const question4 = Question(
+    id: question4Id,
+    language: 'en',
+    prompt:
+        'No receipt, an opened box, and a line behind them. What do you do?',
+    options: [
+      QuestionOption(key: 'A', text: 'Say no: no receipt, no return'),
+      QuestionOption(key: 'B', text: 'Offer an exchange or store credit'),
+      QuestionOption(key: 'C', text: 'Refund the cash to keep the line moving'),
+    ],
+  );
 
   static const question1 = Question(
     id: question1Id,
@@ -153,6 +212,123 @@ class Fixtures {
     whyAmISeeingThis:
         'Topic: Store safety. Assigned to: All stores. Source: Store safety handbook.',
     question: question2,
+  );
+
+  /// A decision reel: the scene stops at the hard moment and the question
+  /// card is the decision.
+  static const reelDecision = ReelPlayable(
+    id: reelDecisionId,
+    title: 'A return without a receipt',
+    topicName: 'Customer service',
+    presenterName: 'Maha',
+    language: 'en',
+    format: ReelFormat.decision,
+    durationMs: 32000,
+    videoUrl: sampleVideo,
+    captionsOnByDefault: true,
+    captionText: 'She has no receipt. The line is growing. Your call.',
+    sourceCitation: 'Al Wadi returns policy, section 4',
+    whyAmISeeingThis:
+        'Topic: Customer service. Part of the series Returns with confidence.',
+    question: question4,
+  );
+
+  /// One series of three reels; the first is already done.
+  static const series = MySeries(
+    id: seriesId,
+    title: 'Returns with confidence',
+    titleAr: 'المرتجعات بثقة',
+    description: 'Three short reels on handling returns calmly and fairly.',
+    total: 3,
+    done: 1,
+    nextReelId: reelDecisionId,
+    minutes: 2,
+    reels: [
+      SeriesReel(
+        reelId: reel1Id,
+        position: 1,
+        title: "Say the customer's name twice in the first minute",
+        durationMs: 45000,
+        done: true,
+      ),
+      SeriesReel(
+        reelId: reelDecisionId,
+        position: 2,
+        title: 'A return without a receipt',
+        format: ReelFormat.decision,
+        durationMs: 32000,
+        done: false,
+      ),
+      SeriesReel(
+        reelId: reel2Id,
+        position: 3,
+        title: 'Spill on the floor: cone first, mop second',
+        durationMs: 47000,
+        done: false,
+      ),
+    ],
+  );
+
+  /// The fake API counts a series reel as finished once its question is
+  /// answered (or the reel is watched to the end).
+  static const seriesReelByQuestion = {
+    question1Id: reel1Id,
+    question4Id: reelDecisionId,
+    question2Id: reel2Id,
+  };
+
+  /// How Sara tends to choose in decision reels.
+  static const decisionStyle = DecisionStyle(
+    decisions: 14,
+    style: 'by_the_book',
+    axes: [
+      DecisionAxis(
+        axis: 'rules',
+        low: 'by_the_book',
+        high: 'flexible',
+        position: 22,
+        lean: 'low',
+        choices: 9,
+      ),
+      DecisionAxis(
+        axis: 'risk',
+        low: 'cautious',
+        high: 'bold',
+        position: 35,
+        lean: 'low',
+        choices: 7,
+      ),
+      DecisionAxis(
+        axis: 'pace',
+        low: 'thorough',
+        high: 'fast',
+        position: 50,
+        choices: 6,
+      ),
+      DecisionAxis(
+        axis: 'autonomy',
+        low: 'consults',
+        high: 'independent',
+        position: 64,
+        lean: 'high',
+        choices: 8,
+      ),
+      DecisionAxis(
+        axis: 'voice',
+        low: 'diplomatic',
+        high: 'direct',
+        position: 41,
+        choices: 5,
+      ),
+      DecisionAxis(
+        axis: 'focus',
+        low: 'company_first',
+        high: 'customer_first',
+        position: 71,
+        lean: 'high',
+        choices: 10,
+      ),
+    ],
   );
 
   static const stats = UserStats(

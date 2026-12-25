@@ -25,6 +25,7 @@ import { generationSchema } from "./studio.schema";
 
 const LANGS = ["ar", "en", "ur", "bn", "hi", "tl"] as const;
 const STYLES = ["ai_avatar", "motion", "broll"] as const;
+const FORMATS = ["lesson", "decision"] as const;
 
 export function GenerationSetup() {
   const t = useTranslations("studio.setup");
@@ -43,6 +44,7 @@ export function GenerationSetup() {
   const [languages, setLanguages] = useState<string[]>(["ar", "en"]);
   const [reelCount, setReelCount] = useState(3);
   const [style, setStyle] = useState<(typeof STYLES)[number]>("ai_avatar");
+  const [format, setFormat] = useState<(typeof FORMATS)[number]>("lesson");
   const voices = useVoices();
   // Empty means the default voice set with the voice provider.
   const [voice, setVoice] = useState("");
@@ -54,9 +56,9 @@ export function GenerationSetup() {
   const request = useMemo<GenerationRequest | null>(
     () =>
       sourceId && effectiveTopic
-        ? { source_id: sourceId, topic_id: effectiveTopic, languages, reel_count: reelCount, style, presenter: voice ? { voice_id: voice } : {}, reviewer_id: reviewer || undefined, brief: brief || undefined }
+        ? { source_id: sourceId, topic_id: effectiveTopic, languages, reel_count: reelCount, style, format, presenter: voice ? { voice_id: voice } : {}, reviewer_id: reviewer || undefined, brief: brief || undefined }
         : null,
-    [sourceId, effectiveTopic, languages, reelCount, style, voice, reviewer, brief],
+    [sourceId, effectiveTopic, languages, reelCount, style, format, voice, reviewer, brief],
   );
   const quote = useQuote(request);
   const validation = request ? generationSchema.safeParse(request) : null;
@@ -117,6 +119,21 @@ export function GenerationSetup() {
                 </div>
                 {languages.length === 0 ? <p role="alert" className="mt-1 text-xs font-medium text-ink">{tv("languages")}</p> : null}
                 <p className="mt-1 text-xs text-slate">{t("languagesHint")}</p>
+              </fieldset>
+              <fieldset className="sm:col-span-2">
+                <legend className="mb-1.5 text-[13px] font-medium text-ink">{t("format")}</legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {FORMATS.map((f) => (
+                    <label key={f} className={`flex cursor-pointer flex-col gap-1 rounded-[10px] border p-3 ${format === f ? "border-ink bg-ink-soft" : "border-line"}`}>
+                      <span className="flex items-center gap-2">
+                        <input type="radio" name="format" value={f} checked={format === f} onChange={() => setFormat(f)} className="accent-ink" />
+                        <span className="font-medium text-ink">{t(`formats.${f}`)}</span>
+                      </span>
+                      <span className="text-xs text-slate">{t(`formatHints.${f}`)}</span>
+                    </label>
+                  ))}
+                </div>
+                {format === "decision" ? <p className="mt-1 text-xs text-slate" data-testid="decision-cost-note">{t("decisionCost")}</p> : null}
               </fieldset>
               <fieldset className="sm:col-span-2">
                 <legend className="mb-1.5 text-[13px] font-medium text-ink">{t("style")}</legend>

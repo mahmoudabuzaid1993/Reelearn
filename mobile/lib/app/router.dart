@@ -10,6 +10,8 @@ import '../features/practice/presentation/practice_screen.dart';
 import '../features/progress/presentation/progress_screen.dart';
 import '../features/record/presentation/record_screen.dart';
 import '../features/saved/presentation/saved_screen.dart';
+import '../features/series/presentation/series_play_screen.dart';
+import '../features/series/presentation/series_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/team/presentation/team_screen.dart';
 import '../features/today/presentation/done_screen.dart';
@@ -30,6 +32,9 @@ abstract final class Routes {
   static const launch = '$play?launch=1';
   static const done = '/today/done';
   static const practice = '/today/practice';
+  static const series = '/today/series';
+  static String seriesDetail(String id) => '$series/$id';
+  static String seriesPlay(String id) => '$series/$id/play';
   static const topics = '/settings/topics';
   static const profile = '/settings/profile';
   static const saved = '/saved';
@@ -116,6 +121,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.practice,
         builder: (_, __) => const PracticeScreen(),
+      ),
+      GoRoute(
+        path: '${Routes.series}/:id',
+        builder: (_, state) =>
+            SeriesScreen(seriesId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '${Routes.series}/:id/play',
+        builder: (_, state) =>
+            SeriesPlayScreen(seriesId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
         path: Routes.topics,

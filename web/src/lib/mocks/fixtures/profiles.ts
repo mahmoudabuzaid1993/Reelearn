@@ -1,4 +1,4 @@
-import type { LearnerProfile, ProfileOverview } from "@/lib/api/types";
+import type { DecisionStyle, LearnerProfile, ProfileOverview } from "@/lib/api/types";
 import { IDS } from "./ids";
 
 type PersonRow = ProfileOverview["people"][number];
@@ -11,10 +11,11 @@ const people: PersonRow[] = [
 ];
 
 /** The company-wide view; `people` only when individual profiles are on. */
-export function profileOverview(enabled: boolean, enabledAt: string | null): ProfileOverview {
+export function profileOverview(enabled: boolean, enabledAt: string | null, decisionStyles = false): ProfileOverview {
   return {
     enabled,
     enabled_at: enabledAt,
+    decision_styles: enabled && decisionStyles,
     learners: 7,
     levels: [
       { level: "champion", people: 3 },
@@ -30,14 +31,28 @@ export function profileOverview(enabled: boolean, enabledAt: string | null): Pro
 
 const share = (hot: Record<number, number>, size: number) => Array.from({ length: size }, (_, i) => hot[i] ?? 0);
 
-export function learnerProfile(userId: string): LearnerProfile | null {
+/** How Sara tends to choose in decision reels. The others have not made enough decisions yet. */
+const saraStyle: DecisionStyle = {
+  decisions: 14,
+  style: "diplomatic",
+  axes: [
+    { axis: "rules", low: "by_the_book", high: "flexible", position: 31, lean: "low", choices: 9 },
+    { axis: "risk", low: "cautious", high: "bold", position: 48, lean: "balanced", choices: 6 },
+    { axis: "pace", low: "thorough", high: "fast", position: 64, lean: "high", choices: 7 },
+    { axis: "autonomy", low: "consults", high: "independent", position: 52, lean: "balanced", choices: 5 },
+    { axis: "voice", low: "diplomatic", high: "direct", position: 18, lean: "low", choices: 11 },
+    { axis: "focus", low: "company_first", high: "customer_first", position: 71, lean: "high", choices: 8 },
+  ],
+};
+
+export function learnerProfile(userId: string, decisionStyles = false): LearnerProfile | null {
   const row = people.find((p) => p.user_id === userId);
   if (!row) return null;
   const person = { id: row.user_id, full_name: row.full_name, job_title: row.job_title ?? null, location: row.location ?? null };
   const engagement = { level: row.level, drop_off_risk: row.drop_off_risk, active_days_28: row.active_days_28, sessions_28: row.active_days_28 + 2, minutes_28: row.active_days_28 * 4.5, streak_current: row.level === "champion" ? 9 : 0, last_active_on: row.last_active_on ?? null };
   const empty = { preferred: null, buckets: [] };
   if (!row.personalized) {
-    return { person, visible_to_company: true, personalized: false, evidence: { signals: 0, confidence: "none", window_days: 90 }, engagement, interests: [], tags: [], length: empty, style: empty, rhythm: { daypart: null, best_hour: null, weekdays: share({}, 7), hours: share({}, 24) }, traits: [], mastery: [], suggestions: [] };
+    return { person, visible_to_company: true, decision_style: null, decision_style_visible_to_company: decisionStyles, personalized: false, evidence: { signals: 0, confidence: "none", window_days: 90 }, engagement, interests: [], tags: [], length: empty, style: empty, rhythm: { daypart: null, best_hour: null, weekdays: share({}, 7), hours: share({}, 24) }, traits: [], mastery: [], suggestions: [] };
   }
   return {
     person,
@@ -73,5 +88,7 @@ export function learnerProfile(userId: string): LearnerProfile | null {
       { topic_id: IDS.topics.storeSafety, name: "Store safety", level: "building", next_review_on: "2026-12-12" },
     ],
     suggestions: [{ reel_id: IDS.reels.customerName, title: "Use the customer's name once", topic: "Customer service", reason: "followed" }],
+    decision_style: decisionStyles && userId === IDS.users.sara ? saraStyle : null,
+    decision_style_visible_to_company: decisionStyles,
   };
 }

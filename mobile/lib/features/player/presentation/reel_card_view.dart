@@ -110,13 +110,26 @@ class ReelCardView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (card.item.practiceReason != null) ...[
-                  _ReasonChip(
-                    text: reasonLine(
-                      l,
-                      card.item.practiceReason!,
-                      card.item.reasonDetail ?? reel.topicName,
-                    ),
+                if (card.item.practiceReason != null || reel.isDecision) ...[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      if (reel.isDecision)
+                        _ReasonChip(
+                          key: const Key('reel-decision-chip'),
+                          text: l.decisionChip,
+                        ),
+                      if (card.item.practiceReason != null)
+                        _ReasonChip(
+                          key: const Key('reel-reason'),
+                          text: reasonLine(
+                            l,
+                            card.item.practiceReason!,
+                            card.item.reasonDetail ?? reel.topicName,
+                          ),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -249,7 +262,11 @@ class ReelCardView extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      card.hasQuestion ? l.swipeHint : l.swipeHintNext,
+                      !card.hasQuestion
+                          ? l.swipeHintNext
+                          : reel.isDecision
+                              ? l.swipeHintDecision
+                              : l.swipeHint,
                       style: text.labelLarge?.copyWith(
                         color: Brand.white.withValues(alpha: 0.8),
                       ),
@@ -314,6 +331,7 @@ class ReelCardView extends StatelessWidget {
 String reasonLine(AppLocalizations l, String reason, String detail) =>
     switch (reason) {
       'shared' => l.reasonShared(detail),
+      'series' => l.reasonSeries,
       'mandatory' => l.reasonMandatory(detail),
       'followed' => l.reasonFollowed(detail),
       'interest' => l.reasonInterest(detail),
@@ -327,13 +345,12 @@ String reasonLine(AppLocalizations l, String reason, String detail) =>
     };
 
 class _ReasonChip extends StatelessWidget {
-  const _ReasonChip({required this.text});
+  const _ReasonChip({required this.text, super.key});
 
   final String text;
 
   @override
   Widget build(BuildContext context) => Container(
-        key: const Key('reel-reason'),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           color: Brand.white.withValues(alpha: 0.16),

@@ -5,6 +5,7 @@
 
 pub mod ai;
 pub mod cursor;
+pub mod decision;
 pub mod engine;
 pub mod enums;
 pub mod ids;

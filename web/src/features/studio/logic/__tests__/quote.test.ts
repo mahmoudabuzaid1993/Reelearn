@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQuote, creditsAfter, estimatedMinutes, isAffordable, quoteLines, shortfall, totalCredits } from "../quote";
+import { buildQuote, clipsPerReel, creditsAfter, estimatedMinutes, isAffordable, quoteLines, shortfall, totalCredits } from "../quote";
 
 describe("quote arithmetic", () => {
   it("prices 3 avatar reels in 2 languages at 63 credits", () => {
@@ -36,6 +36,16 @@ describe("quote arithmetic", () => {
     const poor = buildQuote({ reel_count: 12, languages: ["en", "ar", "ur"], style: "ai_avatar" }, 100);
     expect(isAffordable(poor)).toBe(false);
     expect(shortfall(poor)).toBe((poor.cost_credits ?? 0) - 100);
+  });
+
+  it("doubles only the render line for a decision reel, which needs two clips", () => {
+    const lesson = quoteLines({ reel_count: 3, languages: ["en", "ar"], style: "ai_avatar", format: "lesson" });
+    const decision = quoteLines({ reel_count: 3, languages: ["en", "ar"], style: "ai_avatar", format: "decision" });
+    expect(clipsPerReel("decision")).toBe(2);
+    expect(clipsPerReel(undefined)).toBe(1);
+    expect(decision.find((l) => l.step === "render")?.credits).toBe(72);
+    expect(totalCredits(decision) - totalCredits(lesson)).toBe(36);
+    expect(decision.filter((l) => l.step !== "render")).toEqual(lesson.filter((l) => l.step !== "render"));
   });
 
   it("estimates minutes with a floor of one", () => {

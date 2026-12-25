@@ -15,6 +15,7 @@ use reelearn_db::repos::users::UserRow;
 use reelearn_db::repos::{learning, profiles as repo, topics};
 use reelearn_db::settings::TenantSettings;
 use reelearn_db::TenantTx;
+use reelearn_domain::decision::DecisionStyle;
 use reelearn_domain::engine::profile::{
     self as rules, Activity, Bucket, Confidence, EngagementLevel, Mastery, Preference, Rhythm,
     StyleCounts,
@@ -108,6 +109,10 @@ pub struct LearnerProfile {
     pub traits: Vec<&'static str>,
     pub mastery: Vec<MasteryLine>,
     pub suggestions: Vec<Suggestion>,
+    /// How the person tends to choose in decision reels, once there is enough to say so.
+    /// The person always sees their own; the company only with its decision-style switch on.
+    pub decision_style: Option<DecisionStyle>,
+    pub decision_style_visible_to_company: bool,
 }
 
 fn n(v: i64) -> u32 {
@@ -149,6 +154,33 @@ fn engagement_of(row: &repo::ActivityRow, today: NaiveDate) -> Engagement {
     }
 }
 
+/// Who is looking at a profile: the person themself, or their company's admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Viewer {
+    Person,
+    Company,
+}
+
+/// The decision style a viewer may see. Never for someone who switched personalisation off.
+async fn decision_style_for(
+    tx: &mut TenantTx,
+    settings: &TenantSettings,
+    user: &UserRow,
+    viewer: Viewer,
+) -> Result<Option<DecisionStyle>, ApiError> {
+    let shared = settings.profiles.enabled && settings.profiles.decision_styles;
+    if !user.personalized || (viewer == Viewer::Company && !shared) {
+        return Ok(None);
+    }
+    let (decisions, rows) =
+        reelearn_db::repos::learning::decision_trait_counts(tx.conn(), user.id).await?;
+    let counts: HashMap<String, u32> = rows.into_iter().map(|(k, v)| (k, n(v))).collect();
+    Ok(reelearn_domain::decision::decision_style(
+        &counts,
+        n(decisions),
+    ))
+}
+
 /// Build one person's profile. `visible_to_company` is the company's switch.
 pub async fn build(
     tx: &mut TenantTx,
@@ -157,8 +189,12 @@ pub async fn build(
     today: NaiveDate,
     user: &UserRow,
     now: DateTime<Utc>,
+    viewer: Viewer,
 ) -> Result<LearnerProfile, ApiError> {
     let es = &settings.engine;
+    let decision_style = decision_style_for(tx, settings, user, viewer).await?;
+    let decision_style_visible_to_company =
+        settings.profiles.enabled && settings.profiles.decision_styles;
     let row = repo::activity(tx.conn(), timezone, today, Some(user.id))
         .await?
         .into_iter()
@@ -205,6 +241,8 @@ pub async fn build(
             traits: Vec::new(),
             mastery: Vec::new(),
             suggestions: Vec::new(),
+            decision_style: None,
+            decision_style_visible_to_company,
         });
     }
 
@@ -388,6 +426,8 @@ pub async fn build(
         traits,
         mastery,
         suggestions,
+        decision_style,
+        decision_style_visible_to_company,
     })
 }
 
@@ -419,6 +459,8 @@ pub struct ProfileOverview {
     /// Whether admins may open individual profiles.
     pub enabled: bool,
     pub enabled_at: Option<DateTime<Utc>>,
+    /// Whether those profiles include each person's decision style.
+    pub decision_styles: bool,
     pub learners: usize,
     /// How regularly the company learns. Always available; small groups are not broken out.
     pub levels: Vec<LevelCount>,
@@ -476,6 +518,7 @@ pub async fn overview(
     Ok(ProfileOverview {
         enabled: settings.profiles.enabled,
         enabled_at: settings.profiles.enabled_at,
+        decision_styles: settings.profiles.enabled && settings.profiles.decision_styles,
         learners: rows.len(),
         levels,
         people,

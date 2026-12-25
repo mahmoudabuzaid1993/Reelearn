@@ -41,7 +41,9 @@
     "settings": "Settings",
     "audit": "Audit",
     "platform": "Platform",
-    "profiles": "Learner profiles"
+    "profiles": "Learner profiles",
+    "series": "Series",
+    "packs": "Topic packs"
   },
   "errors": {
     "generic": "Something went wrong. Please try again.",
@@ -68,7 +70,8 @@
     "audience": "Choose at least one group.",
     "date": "Enter a date.",
     "consent": "Confirm the speaker's consent first.",
-    "cutLength": "A cut must be between 10 and 90 seconds."
+    "cutLength": "A cut must be between 10 and 90 seconds.",
+    "consequence": "Say what happens next when this option is chosen."
   },
   "auth": {
     "title": "Sign in to the console",
@@ -557,7 +560,8 @@
     "recall": "Recall",
     "plays": "Plays",
     "updated": "Updated",
-    "awaiting": "Awaiting {what}"
+    "awaiting": "Awaiting {what}",
+    "decisionBadge": "Decision"
   },
   "studio": {
     "title": "AI Reel Studio",
@@ -676,7 +680,17 @@
       "start": "Start generation",
       "reviewable": "Storyboard is reviewable before publishing",
       "defaultVoice": "Default voice",
-      "noVoice": "No voice provider is set up, so reels are captioned without narration."
+      "noVoice": "No voice provider is set up, so reels are captioned without narration.",
+      "format": "Format",
+      "formats": {
+        "lesson": "Lesson",
+        "decision": "Decision"
+      },
+      "formatHints": {
+        "lesson": "One idea, then a recall question.",
+        "decision": "The scene stops at a hard moment. The employee chooses, sees what happens, then what policy says."
+      },
+      "decisionCost": "A decision reel needs two clips, the scene and the outcome, so the video costs about twice as much."
     },
     "progress": {
       "step": "Step 3 of 4",
@@ -801,7 +815,60 @@
       "preview": "Phone preview",
       "previewHint": "What the learner sees. Updates as you type.",
       "saved": "Reel saved",
-      "savedNewVersion": "Saved as a new version and sent back to review"
+      "savedNewVersion": "Saved as a new version and sent back to review",
+      "format": {
+        "title": "Format",
+        "hint": "A lesson teaches one idea. A decision puts the employee in a hard moment and lets them choose.",
+        "lesson": "Lesson",
+        "lessonHint": "One idea, then a recall question.",
+        "decision": "Decision",
+        "decisionHint": "The scene stops, the employee chooses, then sees the consequence and what policy says."
+      },
+      "decision": {
+        "scriptHint": "Set the scene and stop at the hard moment, just before the choice.",
+        "choice": "The choice",
+        "choiceHint": "Three options. Each one shows its consequence, then what policy says. A weaker choice is shown calmly, never as a failure.",
+        "prompt": "What the employee is asked",
+        "optionText": "Option {key} text",
+        "bestIs": "Mark {key} as the best choice",
+        "consequence": "What happens next ({key})",
+        "consequenceHint": "Shown right after this option is chosen.",
+        "grade": "How good is {key}",
+        "bestHint": "The selected option is always the best one.",
+        "grades": {
+          "best": "Best",
+          "acceptable": "Acceptable",
+          "poor": "Poor"
+        },
+        "traits": "How this option decides",
+        "traitsCount": "({n} of {max})",
+        "traitsFor": "How option {key} decides",
+        "traitsHint": "Pick up to two for each option. They describe how the option decides, never whether it is right.",
+        "trait": {
+          "by_the_book": "By the book",
+          "flexible": "Flexible",
+          "cautious": "Cautious",
+          "bold": "Bold",
+          "thorough": "Thorough",
+          "fast": "Fast",
+          "consults": "Asks others",
+          "independent": "Independent",
+          "diplomatic": "Diplomatic",
+          "direct": "Direct",
+          "company_first": "Company first",
+          "customer_first": "Customer first"
+        },
+        "policy": "What policy says",
+        "policyHint": "The company's rule, shown after the consequence.",
+        "outcome": "Outcome clip",
+        "outcomeHint": "Optional. A second clip that shows the moment handled well.",
+        "outcomeScript": "Outcome script",
+        "outcomeClip": "Rendered outcome clip",
+        "outcomeChanged": "The outcome script changed, so the current clip no longer matches. Save, then render the visual again.",
+        "outcomeNotRendered": "This outcome clip is not rendered yet. Rendering the visual uses credits.",
+        "render": "Render visual",
+        "renderQueued": "Rendering queued"
+      }
     },
     "publish": {
       "step": "Approve and publish",
@@ -1322,7 +1389,8 @@
     "subtitle": "Reelearn's own provider keys and prices, each company's AI plan, and the monthly invoice export.",
     "tabs": {
       "providers": "Platform keys",
-      "companies": "Companies"
+      "companies": "Companies",
+      "packs": "Topic packs"
     },
     "providers": {
       "title": "Platform keys",
@@ -1373,7 +1441,59 @@
         "markup": "Enter 0 to 500."
       }
     },
-    "forbidden": "This page is for the people who run Reelearn."
+    "forbidden": "This page is for the people who run Reelearn.",
+    "packs": {
+      "title": "Topic packs",
+      "hint": "Ready-made content companies can install. Publish a pack, then open it to all or choose the companies.",
+      "new": "New pack",
+      "empty": "No packs yet",
+      "pack": "Pack",
+      "status": "Status",
+      "openToAll": "Open to all",
+      "granted": "Companies allowed",
+      "installs": "Installs",
+      "counts": "{topics, plural, one {# topic} other {# topics}} · {reels, plural, one {# reel} other {# reels}}",
+      "statuses": {
+        "draft": "Draft",
+        "published": "Published",
+        "retired": "Retired"
+      },
+      "openToAllFor": "Open \"{name}\" to every company",
+      "yes": "Yes",
+      "no": "No",
+      "everyone": "All",
+      "publish": "Publish",
+      "retire": "Retire",
+      "publishedToast": "Pack published",
+      "retiredToast": "Pack retired",
+      "companies": "Companies",
+      "delete": "Delete",
+      "create": {
+        "title": "New topic pack",
+        "hint": "A copy of published topics from {company}. It starts as a draft.",
+        "name": "Pack name",
+        "nameAr": "Arabic name",
+        "description": "Description",
+        "topics": "Topics to include",
+        "topicReels": "{n, plural, one {# published reel} other {# published reels}}",
+        "topicsRequired": "Choose at least one topic.",
+        "recordings": "Recordings of the company's own people, such as podcast cuts and expert recordings, are left out of a pack.",
+        "done": "Pack created as a draft"
+      },
+      "grants": {
+        "title": "Who may install \"{name}\"",
+        "hint": "Only the companies you tick see this pack.",
+        "empty": "No companies yet.",
+        "saved": "Companies saved"
+      },
+      "remove": {
+        "title": "Delete \"{name}\"?",
+        "body": "The pack is removed for good. A pack a company has installed cannot be deleted; retire it instead.",
+        "keep": "Keep it",
+        "confirm": "Delete pack",
+        "done": "Pack deleted"
+      }
+    }
   },
   "profiles": {
     "title": "Learner profiles",
@@ -1554,6 +1674,120 @@
       "building": "Building",
       "solid": "Solid",
       "strong": "Strong"
+    },
+    "decisionStyles": {
+      "title": "Decision styles",
+      "needsProfiles": "Switch individual profiles on first.",
+      "onHint": "On. Each profile also shows how the person tends to choose in decision reels.",
+      "offHint": "Off. Profiles do not show how people tend to decide.",
+      "turnedOff": "Decision styles switched off",
+      "notice": "A decision style describes how someone tends to choose in training scenarios. It is not a rating, and it must not be used for appraisals, pay, hiring or assigning work.",
+      "enable": {
+        "title": "Show decision styles",
+        "description": "Admins will see how each person tends to choose in decision reels.",
+        "informed": "I confirm employees have been told that admins can see how they tend to decide in training scenarios.",
+        "purpose": "We will not use decision styles for appraisals, pay, hiring or assigning work.",
+        "confirm": "Show decision styles",
+        "done": "Decision styles switched on"
+      }
+    },
+    "decision": {
+      "title": "How they tend to decide",
+      "off": "Decision styles are switched off for your company.",
+      "notEnough": "Not enough decisions yet.",
+      "notice": "This describes how this person tends to choose in training scenarios. It is not a rating, and it must not be used for appraisals, pay, hiring or assigning work.",
+      "basedOn": "{n, plural, one {Based on # decision.} other {Based on # decisions.}}",
+      "strongest": "Strongest lean: {trait}.",
+      "leans": "Leans: {trait}",
+      "balanced": "Balanced",
+      "choices": "{n, plural, one {# choice} other {# choices}}",
+      "axisLabel": "{axis}: from {low} to {high}",
+      "axis": {
+        "rules": "Rules",
+        "risk": "Risk",
+        "pace": "Pace",
+        "autonomy": "Working with others",
+        "voice": "Tone",
+        "focus": "Focus"
+      }
+    }
+  },
+  "series": {
+    "title": "Series",
+    "subtitle": "Put reels in order, such as \"First week in the store\". Learners watch a series one reel after another.",
+    "new": "New series",
+    "empty": "No series yet",
+    "emptyHint": "A series is an ordered set of reels on one theme.",
+    "name": "Series",
+    "status": "Status",
+    "reels": "Reels",
+    "published": "Published reels",
+    "updated": "Updated",
+    "statuses": {
+      "draft": "Draft",
+      "published": "Published",
+      "archived": "Archived"
+    },
+    "create": {
+      "title": "New series",
+      "hint": "It starts as a draft. Add reels next."
+    },
+    "fields": {
+      "title": "Title",
+      "titleAr": "Arabic title",
+      "description": "Description"
+    },
+    "counts": "{reels, plural, one {# reel} other {# reels}}, {published} published",
+    "publish": "Publish series",
+    "unpublish": "Unpublish",
+    "backToDraft": "Back to draft",
+    "archive": "Archive",
+    "delete": "Delete",
+    "publishedToast": "Series published",
+    "draftToast": "Series is a draft again",
+    "archivedToast": "Series archived",
+    "savedToast": "Series saved",
+    "deletedToast": "Series deleted",
+    "publishHint": "Publishing needs at least {min} published reels. This series has {n}. Learners only see published reels.",
+    "details": "Details",
+    "reelsTitle": "Reels in order",
+    "reelsHint": "Up to {max} reels. Learners see only the published ones.",
+    "addReels": "Add reels",
+    "noReels": "No reels in this series yet",
+    "noReelsHint": "Add reels from the library, then put them in order.",
+    "moveUp": "Move \"{title}\" up",
+    "moveDown": "Move \"{title}\" down",
+    "removeReel": "Remove \"{title}\" from the series",
+    "remove": "Remove",
+    "deleteTitle": "Delete \"{title}\"?",
+    "deleteHint": "This cannot be undone.",
+    "deleteBody": "The series is removed. Its reels stay in the library.",
+    "keep": "Keep it",
+    "deleteConfirm": "Delete series",
+    "picker": {
+      "title": "Add reels from the library",
+      "hint": "Tick the reels to add. They go to the end of the series.",
+      "search": "Search reels",
+      "empty": "No more reels to add.",
+      "add": "{n, plural, =0 {Add reels} one {Add # reel} other {Add # reels}}",
+      "publishedOnly": "You can add reels that are not published yet. Learners see them once they are published."
+    }
+  },
+  "packs": {
+    "title": "Topic packs",
+    "subtitle": "Ready-made topics and reels you can add to your company. Nothing reaches employees until your team approves it.",
+    "empty": "No packs available yet",
+    "emptyHint": "When Reelearn opens a pack to your company, it shows up here.",
+    "installed": "Installed",
+    "counts": "{topics, plural, one {# topic} other {# topics}} · {reels, plural, one {# reel} other {# reels}}",
+    "installedOn": "Installed on {date}",
+    "install": "Install",
+    "result": "Added {topics, plural, one {# topic} other {# topics}}, {reels, plural, one {# reel} other {# reels}} and {series, plural, =0 {no series} one {# series} other {# series}}. The reels are waiting in review.",
+    "confirm": {
+      "title": "Install \"{name}\"?",
+      "adds": "This copies {topics, plural, one {# topic} other {# topics}} and {reels, plural, one {# reel} other {# reels}} into your company.",
+      "review": "The reels arrive in review. Your own L&D and subject expert approve each one before anyone sees it.",
+      "install": "Install pack"
     }
   }
 }

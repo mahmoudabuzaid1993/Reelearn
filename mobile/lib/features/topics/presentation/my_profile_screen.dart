@@ -157,6 +157,18 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
         }
       }
     }
+    // The decision style has its own evidence (choices in decision reels), so
+    // it shows whenever personalisation is on, even before the rest fills in.
+    if (d.personalized) {
+      out
+        ..add(const SizedBox(height: 24))
+        ..add(
+          DecisionStyleSection(
+            style: d.decisionStyle,
+            visibleToCompany: d.decisionStyleVisibleToCompany,
+          ),
+        );
+    }
     out
       ..add(const SizedBox(height: 20))
       ..add(
@@ -206,6 +218,175 @@ String _trait(AppLocalizations l, String key) => switch (key) {
       'rewatcher' => l.traitRewatcher,
       _ => '',
     };
+
+/// The name of one pole of a decision axis; unknown names from a newer API
+/// are shown as sent, without the underscores.
+String decisionTraitLabel(AppLocalizations l, String key) => switch (key) {
+      'by_the_book' => l.decideByTheBook,
+      'flexible' => l.decideFlexible,
+      'cautious' => l.decideCautious,
+      'bold' => l.decideBold,
+      'thorough' => l.decideThorough,
+      'fast' => l.decideFast,
+      'consults' => l.decideConsults,
+      'independent' => l.decideIndependent,
+      'diplomatic' => l.decideDiplomatic,
+      'direct' => l.decideDirect,
+      'company_first' => l.decideCompanyFirst,
+      'customer_first' => l.decideCustomerFirst,
+      _ => key.replaceAll('_', ' '),
+    };
+
+/// "How you tend to decide": one two-pole line per axis with a marker where
+/// the person's choices sit, how many decisions it rests on, and who can see
+/// it. It describes choices in training scenarios; it is not a rating.
+class DecisionStyleSection extends StatelessWidget {
+  const DecisionStyleSection({
+    required this.style,
+    required this.visibleToCompany,
+    super.key,
+  });
+
+  /// Null until the person has made enough choices.
+  final DecisionStyle? style;
+  final bool visibleToCompany;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    final s = style;
+    final lean = s?.style;
+    return Column(
+      key: const Key('decision-style'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.decisionStyleTitle, style: text.titleMedium),
+        const SizedBox(height: 8),
+        if (s == null || s.axes.isEmpty)
+          Text(
+            l.decisionStyleEmpty,
+            key: const Key('decision-style-empty'),
+            style: text.bodyMedium,
+          )
+        else ...[
+          Text(
+            l.decisionStyleBasedOn(s.decisions),
+            key: const Key('decision-style-count'),
+            style: text.bodySmall,
+          ),
+          if (lean != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              l.decisionStyleLean(decisionTraitLabel(l, lean)),
+              style: text.bodyLarge,
+            ),
+          ],
+          const SizedBox(height: 12),
+          for (final a in s.axes)
+            _AxisBar(key: Key('decision-axis-${a.axis}'), axis: a),
+        ],
+        const SizedBox(height: 4),
+        Text(
+          l.decisionStyleNote,
+          key: const Key('decision-style-note'),
+          style: text.bodySmall?.copyWith(color: Brand.slate),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          key: const Key('decision-style-visibility'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              visibleToCompany ? Icons.visibility : Icons.lock_outline,
+              color: Brand.ink,
+              size: 18,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                visibleToCompany
+                    ? l.decisionStyleVisible
+                    : l.decisionStyleHidden,
+                style: text.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One axis: the two poles by name and a marker between them. The low pole is
+/// at the start edge, so the line mirrors in right-to-left languages.
+class _AxisBar extends StatelessWidget {
+  const _AxisBar({required this.axis, super.key});
+
+  final DecisionAxis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    TextStyle? pole(String side) => text.bodySmall?.copyWith(
+          color: axis.lean == side ? Brand.ink : Brand.slate,
+          fontWeight: axis.lean == side ? FontWeight.w600 : null,
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  decisionTraitLabel(l, axis.low),
+                  style: pole('low'),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  decisionTraitLabel(l, axis.high),
+                  textAlign: TextAlign.end,
+                  style: pole('high'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 14,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Brand.border,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Align(
+                  key: Key('decision-marker-${axis.axis}'),
+                  alignment: AlignmentDirectional(axis.position / 50 - 1, 0),
+                  child: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: const BoxDecoration(
+                      color: Brand.ink,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _Notice extends StatelessWidget {
   const _Notice({required this.icon, required this.text, super.key});

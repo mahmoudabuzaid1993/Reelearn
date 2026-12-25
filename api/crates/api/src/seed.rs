@@ -504,6 +504,7 @@ pub async fn seed_demo(state: &AppState) -> Result<SeedOutcome, ApiError> {
                 },
                 consent_confirmed: true,
                 created_by: noura.id,
+                format: "lesson",
             },
         )
         .await?;
@@ -1159,4 +1160,162 @@ async fn seed_ai(
         }
     }
     Ok(())
+}
+
+/// Demo content for the newer formats, added by the `seed` command on top of `seed_demo`: one
+/// published decision reel and one published series. Safe to run again.
+pub async fn seed_demo_formats(state: &AppState) -> Result<String, ApiError> {
+    use reelearn_db::repos::series;
+    let tenant = {
+        let mut tx = state.db.admin_tx().await?;
+        tenants::find_by_slug(&mut tx, TENANT_SLUG).await?
+    };
+    let Some(tenant) = tenant else {
+        return Ok("no demo tenant; nothing added".into());
+    };
+    let mut tx = state.db.tenant_tx(tenant.id).await?;
+    let title = "AML in three minutes";
+    if series::list(tx.conn())
+        .await?
+        .iter()
+        .any(|s| s.title == title)
+    {
+        return Ok("decision reel and series already there; nothing changed".into());
+    }
+
+    // The decision reel: a published customer-service reel becomes a scene with a choice.
+    let decision: Option<(Uuid, Option<String>)> = sqlx::query_as(
+        "SELECT id, video_key FROM reels WHERE title = $1 AND status = 'published' LIMIT 1",
+    )
+    .bind("Turn 'no' into 'here's what I can do'")
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(reelearn_db::DbError::from)?;
+    let has_decision = decision.is_some();
+    if let Some((reel_id, video_key)) = decision {
+        let option = |key: &str, text: &str, consequence: &str, grade: &str, traits: &[&str]| serde_json::json!({ "key": key, "text": text, "consequence": consequence, "grade": grade, "traits": traits });
+        let en = serde_json::json!([
+            option(
+                "A",
+                "\"Sorry, we don't have it.\"",
+                "The customer nods, walks out, and buys it from the shop next door.",
+                "poor",
+                &["direct", "fast"]
+            ),
+            option(
+                "B",
+                "\"Let me check the other branch for you.\"",
+                "The other branch has two. The customer thanks you and collects it this evening.",
+                "best",
+                &["customer_first", "thorough"]
+            ),
+            option(
+                "C",
+                "\"Come back next week, it may be in.\"",
+                "They leave without a clear answer and do not come back.",
+                "acceptable",
+                &["cautious"]
+            ),
+        ]);
+        let ar = serde_json::json!([
+            option(
+                "A",
+                "«عذراً، غير متوفر لدينا.»",
+                "يهزّ العميل رأسه ويخرج، ثم يشتريه من المتجر المجاور.",
+                "poor",
+                &["direct", "fast"]
+            ),
+            option(
+                "B",
+                "«دعني أتحقق لك من الفرع الآخر.»",
+                "في الفرع الآخر قطعتان. يشكرك العميل ويستلمها هذا المساء.",
+                "best",
+                &["customer_first", "thorough"]
+            ),
+            option(
+                "C",
+                "«عد الأسبوع القادم، قد يتوفر.»",
+                "يغادر بلا جواب واضح ولا يعود.",
+                "acceptable",
+                &["cautious"]
+            ),
+        ]);
+        sqlx::query(
+            "UPDATE reels SET format = 'decision',
+                    script = 'A customer asks for the blue jacket in medium. You check the rail and the stockroom: it is gone. They are looking at you, waiting. What do you say?',
+                    outcome_script = 'Never end on a no. Say what you can do: check the other branch, offer to reserve it, and give the customer a time.',
+                    outcome_video_key = $2, outcome_duration_ms = 15000
+             WHERE id = $1",
+        )
+        .bind(reel_id)
+        .bind(video_key)
+        .execute(tx.conn())
+        .await
+        .map_err(reelearn_db::DbError::from)?;
+        for (language, prompt, options, policy) in [
+            (
+                "ar",
+                "المقاس غير متوفر. ماذا تقول؟",
+                &ar,
+                "تقول سياسة الخدمة: لا تُنهِ الحديث بـ«لا»؛ اعرض الخطوة التالية.",
+            ),
+            (
+                "en",
+                "The size is out of stock. What do you say?",
+                &en,
+                "The service playbook says: never end on a no; offer the next step.",
+            ),
+        ] {
+            // Languages without their own text get the English one; Arabic keeps its own.
+            sqlx::query(
+                "UPDATE questions SET prompt = $3, options = $4, correct_key = 'B', explanation = $5
+                 WHERE reel_id = $1 AND (language = $2 OR ($2 = 'en' AND language <> 'ar'))",
+            )
+            .bind(reel_id)
+            .bind(language)
+            .bind(prompt)
+            .bind(options)
+            .bind(policy)
+            .execute(tx.conn())
+            .await
+            .map_err(reelearn_db::DbError::from)?;
+        }
+    }
+
+    // The series: the published AML reels, oldest first.
+    let aml: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT r.id FROM reels r JOIN topics t ON t.id = r.topic_id
+         WHERE t.slug = 'aml' AND r.status = 'published' ORDER BY r.published_at, r.id",
+    )
+    .fetch_all(tx.conn())
+    .await
+    .map_err(reelearn_db::DbError::from)?;
+    let mut added = 0;
+    if aml.len() >= 2 {
+        let row = series::create(
+            tx.conn(),
+            tenant.id,
+            title,
+            Some("مكافحة غسل الأموال في ثلاث دقائق"),
+            Some("What must be reported, and the patterns to watch for."),
+            None,
+        )
+        .await?;
+        series::set_items(tx.conn(), tenant.id, row.id, &aml).await?;
+        series::update(
+            tx.conn(),
+            row.id,
+            series::SeriesPatch {
+                status: Some("published".into()),
+                ..Default::default()
+            },
+        )
+        .await?;
+        added = aml.len();
+    }
+    tx.commit().await?;
+    Ok(format!(
+        "added {} decision reel and a series of {added} reels",
+        if has_decision { "one" } else { "no" }
+    ))
 }

@@ -9,6 +9,8 @@ import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
 import '../../../core/api/models/models.dart';
 import '../../../core/auth/session.dart';
+import '../../series/data/series_repository.dart';
+import '../../series/presentation/series_widgets.dart';
 import '../data/today_repository.dart';
 
 class TodayScreen extends ConsumerWidget {
@@ -19,12 +21,18 @@ class TodayScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final plan = ref.watch(todayProvider);
     final me = ref.watch(meProvider);
+    // Series are an extra: while they load, fail, or on an API without them,
+    // Today simply has no Series section.
+    final series = ref.watch(seriesListProvider).valueOrNull ?? const [];
 
     return Scaffold(
       appBar: AppBar(title: Text(l.todayTitle)),
       body: RefreshIndicator(
         color: Brand.ink,
-        onRefresh: () => ref.refresh(todayProvider.future),
+        onRefresh: () {
+          ref.invalidate(seriesListProvider);
+          return ref.refresh(todayProvider.future);
+        },
         child: plan.when(
           loading: () => const SkeletonList(rows: 3),
           error: (e, _) => ListView(
@@ -40,6 +48,11 @@ class TodayScreen extends ConsumerWidget {
             onOpenDone: () => context.go(Routes.done),
             onKeepGoing:
                 p.practiceAvailable ? () => context.go(Routes.practice) : null,
+            series: series,
+            // Back from a series, its card shows the progress made there.
+            onOpenSeries: (s) => context
+                .push(Routes.seriesDetail(s.id))
+                .whenComplete(() => ref.invalidate(seriesListProvider)),
           ),
         ),
       ),
@@ -56,8 +69,14 @@ class TodayBody extends StatelessWidget {
     required this.onOpenSaved,
     required this.onOpenDone,
     this.onKeepGoing,
+    this.series = const [],
+    this.onOpenSeries,
     super.key,
   });
+
+  /// Series the person can follow; the section is hidden when empty.
+  final List<MySeries> series;
+  final void Function(MySeries series)? onOpenSeries;
 
   final DailyPlan plan;
   final String name;
@@ -193,6 +212,7 @@ class TodayBody extends StatelessWidget {
         header,
         if (yesterdayLine != null) yesterdayLine,
         Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 0), child: body),
+        SeriesSection(series: series, onOpen: (s) => onOpenSeries?.call(s)),
       ],
     );
   }
@@ -229,9 +249,16 @@ class _PlanRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, style: text.bodyLarge),
-                Text(
-                  topic,
-                  style: text.bodySmall?.copyWith(color: Brand.slate),
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      topic,
+                      style: text.bodySmall?.copyWith(color: Brand.slate),
+                    ),
+                    if (item.reel?.isDecision ?? false) const DecisionLabel(),
+                  ],
                 ),
               ],
             ),

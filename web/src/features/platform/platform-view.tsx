@@ -26,6 +26,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { Tabs } from "@/components/ui/tabs";
+import { PacksPanel } from "./packs-panel";
 import { useToast } from "@/components/ui/toast";
 import {
   ALL_PROVIDERS,
@@ -42,7 +43,7 @@ import {
   type ProviderKind,
 } from "@/features/ai/logic/ai";
 
-type Tab = "providers" | "companies";
+type Tab = "providers" | "companies" | "packs";
 
 /** For the people who run Reelearn: platform keys and prices, AI plans, invoice export. */
 export function PlatformView() {
@@ -62,9 +63,10 @@ export function PlatformView() {
         items={[
           { value: "providers", label: t("tabs.providers") },
           { value: "companies", label: t("tabs.companies") },
+          { value: "packs", label: t("tabs.packs") },
         ]}
       />
-      <div className="mt-6">{tab === "providers" ? <ProvidersPanel /> : <CompaniesPanel />}</div>
+      <div className="mt-6">{tab === "providers" ? <ProvidersPanel /> : tab === "companies" ? <CompaniesPanel /> : <PacksPanel />}</div>
     </>
   );
 }

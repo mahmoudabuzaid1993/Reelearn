@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useProfile, useProfiles, useSetProfiles } from "@/lib/api/hooks/ai";
-import type { LearnerProfile, ProfileOverview, ProfilePreference } from "@/lib/api/types";
+import type { DecisionStyle, LearnerProfile, ProfileOverview, ProfilePreference } from "@/lib/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -11,12 +11,12 @@ import { Dialog } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Field } from "@/components/ui/field";
-import { Input, Select } from "@/components/ui/input";
+import { Input, Select, Switch } from "@/components/ui/input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
-import { busiestWeekday, filterPeople, hasEvidence, hourLabel, levelTone, riskTone, shownBuckets, type PeopleFilter } from "./logic/profiles";
+import { axisPosition, busiestWeekday, decisionStyleState, filterPeople, hasEvidence, hourLabel, leanTrait, levelTone, riskTone, shownBuckets, type PeopleFilter } from "./logic/profiles";
 
 const LEVELS = ["champion", "steady", "occasional", "slipping", "inactive", "new"] as const;
 
@@ -25,6 +25,7 @@ export function ProfilesView() {
   const t = useTranslations("profiles");
   const query = useProfiles();
   const [confirming, setConfirming] = useState(false);
+  const [confirmingStyles, setConfirmingStyles] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
   if (query.isPending) return <SkeletonRows rows={8} />;
@@ -35,10 +36,12 @@ export function ProfilesView() {
       <PageHeader title={t("title")} description={t("subtitle")} />
       <div className="flex flex-col gap-6">
         <SwitchCard data={data} onEnable={() => setConfirming(true)} />
+        <DecisionStylesCard data={data} onEnable={() => setConfirmingStyles(true)} />
         <LevelsCard data={data} />
         {data.enabled ? <PeopleCard people={data.people} onOpen={setOpen} /> : null}
       </div>
       <EnableDialog open={confirming} onClose={() => setConfirming(false)} />
+      <DecisionStylesDialog open={confirmingStyles} onClose={() => setConfirmingStyles(false)} />
       <ProfileDialog userId={open} onClose={() => setOpen(null)} />
     </>
   );
@@ -141,6 +144,97 @@ function EnableDialog({ open, onClose }: { open: boolean; onClose: () => void })
           <span>{t("purpose")}</span>
         </label>
         <p className="rounded-[10px] bg-paper px-3 py-2 text-xs text-slate">{t("legal")}</p>
+        {set.error ? <ErrorNotice error={set.error} /> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+/** The second switch: whether a profile also shows how the person tends to decide. Only while profiles are on. */
+function DecisionStylesCard({ data, onEnable }: { data: ProfileOverview; onEnable: () => void }) {
+  const t = useTranslations("profiles.decisionStyles");
+  const ts = useTranslations("profiles.switch");
+  const set = useSetProfiles();
+  const { toast } = useToast();
+  const on = data.enabled && data.decision_styles === true;
+  return (
+    <Card data-testid="decision-styles-switch">
+      <CardBody className="flex flex-col gap-3">
+        <Switch
+          checked={on}
+          disabled={!data.enabled || set.isPending}
+          ariaLabel={t("title")}
+          label={
+            <span className="flex flex-wrap items-center gap-2 font-display text-[15px] font-semibold">
+              {t("title")}
+              <Badge tone={on ? "mint" : "neutral"}>{on ? ts("on") : ts("off")}</Badge>
+            </span>
+          }
+          description={!data.enabled ? t("needsProfiles") : on ? t("onHint") : t("offHint")}
+          onChange={(next) => {
+            if (next) onEnable();
+            else set.mutate({ enabled: true, decision_styles: false }, { onSuccess: () => toast({ title: t("turnedOff"), tone: "success" }) });
+          }}
+        />
+        <p className="rounded-[10px] bg-paper px-3 py-2 text-xs text-slate">{t("notice")}</p>
+        {set.error ? <ErrorNotice error={set.error} /> : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+function DecisionStylesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useTranslations("profiles.decisionStyles");
+  const tc = useTranslations("settings");
+  const set = useSetProfiles();
+  const { toast } = useToast();
+  const [informed, setInformed] = useState(false);
+  const [purpose, setPurpose] = useState(false);
+  const close = () => {
+    setInformed(false);
+    setPurpose(false);
+    set.reset();
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={close}
+      title={t("enable.title")}
+      description={t("enable.description")}
+      footer={
+        <>
+          <Button onClick={close}>{tc("cancel")}</Button>
+          <Button
+            variant="primary"
+            disabled={!informed || !purpose}
+            loading={set.isPending}
+            onClick={() =>
+              set.mutate(
+                { enabled: true, decision_styles: true, employees_informed: informed },
+                {
+                  onSuccess: () => {
+                    toast({ title: t("enable.done"), tone: "success" });
+                    close();
+                  },
+                },
+              )
+            }
+          >
+            {t("enable.confirm")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm text-ink">
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={informed} onChange={(e) => setInformed(e.target.checked)} />
+          <span>{t("enable.informed")}</span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" className="mt-1" checked={purpose} onChange={(e) => setPurpose(e.target.checked)} />
+          <span>{t("enable.purpose")}</span>
+        </label>
         {set.error ? <ErrorNotice error={set.error} /> : null}
       </div>
     </Dialog>
@@ -412,6 +506,77 @@ function ProfileBody({ profile }: { profile: LearnerProfile }) {
           ) : null}
         </>
       )}
+
+      <DecisionStyleSection profile={profile} />
     </div>
+  );
+}
+
+/** How someone tends to choose in decision reels: six two-pole bars. A description, never a score. */
+function DecisionStyleSection({ profile }: { profile: LearnerProfile }) {
+  const t = useTranslations("profiles.decision");
+  const state = decisionStyleState(profile);
+  if (state === "hidden") return null;
+  return (
+    <div data-testid="decision-style">
+      <Section title={t("title")}>
+        {state === "off" ? (
+          <p className="text-sm text-slate">{t("off")}</p>
+        ) : state === "not_enough" ? (
+          <p className="text-sm text-slate">{t("notEnough")}</p>
+        ) : (
+          <DecisionAxes style={profile.decision_style!} />
+        )}
+        {state === "off" ? null : (
+          <p role="note" className="rounded-[10px] border border-line bg-paper px-3 py-2 text-xs text-ink">
+            {t("notice")}
+          </p>
+        )}
+      </Section>
+    </div>
+  );
+}
+
+function DecisionAxes({ style }: { style: DecisionStyle }) {
+  const t = useTranslations("profiles.decision");
+  const tt = useTranslations("studio.editor.decision.trait");
+  return (
+    <>
+      <p className="text-xs text-slate">
+        {t("basedOn", { n: style.decisions })}
+        {style.style ? ` ${t("strongest", { trait: tt(style.style) })}` : ""}
+      </p>
+      <ul className="flex flex-col gap-3">
+        {style.axes.map((axis) => {
+          const lean = leanTrait(axis);
+          const position = axisPosition(axis.position);
+          return (
+            <li key={axis.axis} className="text-sm" data-testid={`axis-${axis.axis}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-ink">{t(`axis.${axis.axis}`)}</span>
+                <span className="text-xs text-slate">
+                  {lean ? t("leans", { trait: tt(lean) }) : t("balanced")} · {t("choices", { n: axis.choices })}
+                </span>
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-xs text-slate">
+                <span className={lean === axis.low ? "font-medium text-ink" : undefined}>{tt(axis.low)}</span>
+                <span
+                  role="meter"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={position}
+                  aria-label={t("axisLabel", { axis: t(`axis.${axis.axis}`), low: tt(axis.low), high: tt(axis.high) })}
+                  className="relative block h-1.5 flex-1 rounded-full bg-surface-muted"
+                >
+                  <span aria-hidden className="absolute start-1/2 top-1/2 h-3 w-px -translate-y-1/2 bg-line" />
+                  <span aria-hidden className="absolute top-1/2 size-3 -translate-y-1/2 rounded-full border-2 border-surface bg-ink" style={{ insetInlineStart: `calc(${position}% - 0.375rem)` }} />
+                </span>
+                <span className={lean === axis.high ? "font-medium text-ink" : undefined}>{tt(axis.high)}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

@@ -150,9 +150,12 @@ export function LibraryView() {
               {query.data.items.map((r) => (
                 <Tr key={r.id}>
                   <Td>
-                    <Link href={`/studio/reels/${r.id}`} className="font-medium text-ink underline-offset-2 hover:underline">
-                      {r.title}
-                    </Link>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Link href={`/studio/reels/${r.id}`} className="font-medium text-ink underline-offset-2 hover:underline">
+                        {r.title}
+                      </Link>
+                      {r.format === "decision" ? <Badge tone="ink">{t("decisionBadge")}</Badge> : null}
+                    </span>
                     <p className="text-xs text-slate">
                       {formatDuration(r.duration_ms)} · v{r.version}
                     </p>

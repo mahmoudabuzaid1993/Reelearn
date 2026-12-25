@@ -4,6 +4,41 @@ import 'package:video_player/video_player.dart';
 import '../../../app/theme.dart';
 import 'reel_card_view.dart';
 
+/// What the player does with its video when the app changes lifecycle state.
+enum LifecyclePlayback { pause, play, keep }
+
+/// The rule for backgrounding. Normally leaving the foreground pauses and
+/// coming back continues the active card. In Listen only the person has put
+/// the phone away on purpose (pocket, locked screen), so the sound keeps going
+/// and nothing pauses it.
+LifecyclePlayback playbackOnLifecycle(
+  AppLifecycleState state, {
+  required bool listenOnly,
+  required bool isActive,
+}) {
+  switch (state) {
+    case AppLifecycleState.resumed:
+      return isActive ? LifecyclePlayback.play : LifecyclePlayback.keep;
+    case AppLifecycleState.inactive:
+    case AppLifecycleState.paused:
+    case AppLifecycleState.hidden:
+      return listenOnly && isActive
+          ? LifecyclePlayback.keep
+          : LifecyclePlayback.pause;
+    case AppLifecycleState.detached:
+      return LifecyclePlayback.keep;
+  }
+}
+
+/// Every reel's player is created able to play in the background, because
+/// Listen only is switched on after the player exists and the option cannot be
+/// changed later. Whether it actually keeps playing is decided by
+/// [playbackOnLifecycle]: without Listen only this widget pauses it itself.
+/// `mixWithOthers` stays at its default (false), which keeps the iOS audio
+/// session in the plain playback category: the one iOS lets continue with the
+/// screen locked, given the `audio` background mode in Info.plist.
+final reelPlayerOptions = VideoPlayerOptions(allowBackgroundPlayback: true);
+
 /// Real media for a reel card. Plays while active, pauses when not, reports
 /// progress for the 90 % event, and hides the picture in listen-only mode.
 Widget videoReelMedia(BuildContext context, ReelMediaRequest req) =>
@@ -35,7 +70,10 @@ class _VideoReelMediaState extends State<_VideoReelMedia>
       setState(() => _failed = true);
       return;
     }
-    final c = VideoPlayerController.networkUrl(url);
+    final c = VideoPlayerController.networkUrl(
+      url,
+      videoPlayerOptions: reelPlayerOptions,
+    );
     _controller = c;
     try {
       await c.initialize();
@@ -73,13 +111,35 @@ class _VideoReelMediaState extends State<_VideoReelMedia>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final c = _controller;
     if (c == null || !c.value.isInitialized) return;
-    // Backgrounded: pause. Resumed: continue the same card where it was.
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      c.pause();
-    } else if (state == AppLifecycleState.resumed && widget.req.isActive) {
-      c.play();
+    // Backgrounded: pause, unless the person is listening with the phone put
+    // away. Resumed: continue the same card where it was.
+    final listening = widget.req.listenOnly && widget.req.isActive;
+    switch (playbackOnLifecycle(
+      state,
+      listenOnly: widget.req.listenOnly,
+      isActive: widget.req.isActive,
+    )) {
+      case LifecyclePlayback.pause:
+        c.pause();
+      case LifecyclePlayback.play:
+        c.play();
+      case LifecyclePlayback.keep:
+        if (listening && state == AppLifecycleState.paused) _keepListening();
     }
+  }
+
+  /// iOS can pause a player that has a picture when the app leaves the screen,
+  /// even with background audio allowed. If that happened while the person is
+  /// listening, start the sound again. A reel that already ended stays ended.
+  void _keepListening() {
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      final c = _controller;
+      if (!mounted || c == null || !c.value.isInitialized) return;
+      if (!widget.req.listenOnly || !widget.req.isActive) return;
+      final v = c.value;
+      if (v.isPlaying || v.isCompleted || v.position >= v.duration) return;
+      c.play();
+    });
   }
 
   @override

@@ -2,6 +2,7 @@ import type { Assignment, AuditEntry, EngineSettings, Export, GenerationJob, Gro
 import { freshAi, type MockAi } from "./fixtures/ai";
 import { enginePresets } from "./fixtures/engine";
 import { assignments, jobs, moments, reels, sources, topics } from "./fixtures/content";
+import { packs, seriesList, type MockPack, type MockSeries } from "./fixtures/catalog";
 import { audit, exportsList, groups, integrations, tenant, users } from "./fixtures/tenant";
 
 export interface JobRun {
@@ -28,7 +29,11 @@ export interface MockDb {
   engine: EngineSettings;
   ai: MockAi;
   /** Individual learning profiles: off until an admin switches them on. */
-  profiles?: { enabled: boolean; enabledAt: string | null };
+  profiles?: { enabled: boolean; enabledAt: string | null; decisionStyles?: boolean };
+  series: MockSeries[];
+  packs: MockPack[];
+  /** When this company installed each pack, by pack id. */
+  packInstalls: Record<string, string>;
   challenges: Record<string, string>;
   onboarding: { topicsDone: boolean; deliveryDone: boolean };
 }
@@ -56,6 +61,9 @@ export function freshDb(): MockDb {
     audit,
     engine: enginePresets.balanced!,
     ai: freshAi(),
+    series: seriesList,
+    packs,
+    packInstalls: {},
     challenges: {},
     onboarding: { topicsDone: true, deliveryDone: true },
   });
@@ -69,6 +77,11 @@ function load(): MockDb {
       const stored = JSON.parse(raw) as MockDb;
       // Copies saved before the AI layer existed.
       stored.ai ??= freshAi();
+      // Copies saved before series and topic packs existed.
+      const fresh = freshDb();
+      stored.series ??= fresh.series;
+      stored.packs ??= fresh.packs;
+      stored.packInstalls ??= {};
       return stored;
     }
   } catch {

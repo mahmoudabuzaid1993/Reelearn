@@ -585,5 +585,106 @@
   "traitSelective": "You skip quickly when a reel is not for you.",
   "traitCollector": "You save reels to come back to.",
   "traitSharer": "You send reels to colleagues.",
-  "traitRewatcher": "You watch reels again."
+  "traitRewatcher": "You watch reels again.",
+  "decisionChip": "Your call",
+  "swipeHintDecision": "Swipe up to make your call",
+  "whatHappensNext": "What happens next",
+  "gradeBest": "That's the strongest choice",
+  "gradeAcceptable": "A reasonable choice — there's a stronger one",
+  "gradePoor": "There's a better way",
+  "yourChoiceTag": "Your choice",
+  "strongestChoiceTag": "Strongest choice",
+  "whatPolicySays": "What policy says",
+  "seeItDoneWell": "See it done well",
+  "backToYourChoice": "Back to your choice",
+  "nextReelButton": "Next reel",
+  "colleaguesChoseTitle": "How colleagues chose",
+  "colleaguesChoseThis": "{pct}% of colleagues chose this",
+  "@colleaguesChoseThis": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "sharePct": "{pct}%",
+  "@sharePct": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesTitle": "Series",
+  "seriesProgress": "{done} of {total}",
+  "@seriesProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesMinutes": "{count, plural, =1{about 1 minute} other{about {count} minutes}}",
+  "@seriesMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesStart": "Start",
+  "seriesContinue": "Continue",
+  "seriesReelsTitle": "In this series",
+  "seriesComplete": "Series complete",
+  "seriesCompleteBody": "You finished every reel in this series.",
+  "seriesPausedTitle": "That's the series for now",
+  "seriesPausedBody": "{done} of {total} finished. Come back any time for the rest.",
+  "@seriesPausedBody": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "seriesBack": "Back to the series",
+  "reasonSeries": "Next in your series",
+  "decisionStyleTitle": "How you tend to decide",
+  "decisionStyleBasedOn": "{count, plural, =1{Based on 1 decision} other{Based on {count} decisions}}",
+  "@decisionStyleBasedOn": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "decisionStyleEmpty": "Make a few more choices in decision reels to see this",
+  "decisionStyleVisible": "Your company's admins can see this",
+  "decisionStyleHidden": "Only you can see this",
+  "decisionStyleNote": "This describes the choices you make in training scenarios. It is not a rating.",
+  "decisionStyleLean": "Your strongest lean: {trait}",
+  "@decisionStyleLean": {
+    "placeholders": {
+      "trait": {
+        "type": "String"
+      }
+    }
+  },
+  "decideByTheBook": "By the book",
+  "decideFlexible": "Flexible",
+  "decideCautious": "Cautious",
+  "decideBold": "Bold",
+  "decideThorough": "Thorough",
+  "decideFast": "Fast",
+  "decideConsults": "Asks others",
+  "decideIndependent": "Independent",
+  "decideDiplomatic": "Diplomatic",
+  "decideDirect": "Direct",
+  "decideCompanyFirst": "Company first",
+  "decideCustomerFirst": "Customer first"
 }

@@ -59,11 +59,38 @@ fn question_schema() -> serde_json::Value {
     obj(
         serde_json::json!({
             "prompt": s(),
-            "options": arr(obj(serde_json::json!({ "key": s(), "text": s() }), &["key", "text"])),
+            // `consequence` is null except in a translated decision.
+            "options": arr(obj(serde_json::json!({ "key": s(), "text": s(), "consequence": { "type": ["string", "null"] } }), &["key", "text", "consequence"])),
             "correct_key": s(),
             "explanation": s()
         }),
         &["prompt", "options", "correct_key", "explanation"],
+    )
+}
+
+pub fn decision_schema() -> serde_json::Value {
+    obj(
+        serde_json::json!({
+            "prompt": s(),
+            "options": arr(obj(
+                serde_json::json!({
+                    "key": s(), "text": s(), "consequence": s(),
+                    "grade": { "type": "string", "enum": ["best", "acceptable", "poor"] },
+                    "traits": arr(s())
+                }),
+                &["key", "text", "consequence", "grade", "traits"]
+            )),
+            "correct_key": s(),
+            "explanation": s(),
+            "outcome_script": s()
+        }),
+        &[
+            "prompt",
+            "options",
+            "correct_key",
+            "explanation",
+            "outcome_script",
+        ],
     )
 }
 
@@ -283,7 +310,7 @@ impl ScriptWriter for MuseWriter {
 
     async fn write_reels(&self, input: ScriptInput) -> Result<Vec<ReelScript>, ProviderError> {
         let prompt = format!(
-            "Topic: {}\nLanguage: {}\nPresenter name: {}\nSource title: {}\nBrief: {}\nKey ideas:\n{}\n\nSource text:\n{}\n\nWrite exactly {} reels. Each script is 45-60 seconds spoken, first person, with one concrete workplace moment. caption_line is at most 70 characters. tags are 2-5 short lowercase subject tags (for example \"cold chain\", \"customer greeting\"). difficulty is 1 (anyone gets it) to 5 (needs careful thought).",
+            "Topic: {}\nLanguage: {}\nPresenter name: {}\nSource title: {}\nBrief: {}\nKey ideas:\n{}\n\nSource text:\n{}\n\nWrite exactly {} reels. Each script is 45-60 seconds spoken, first person, with one concrete workplace moment. caption_line is at most 70 characters. tags are 2-5 short lowercase subject tags (for example \"cold chain\", \"customer greeting\"). difficulty is 1 (anyone gets it) to 5 (needs careful thought).{}",
             input.topic_name,
             input.language,
             input.presenter_name,
@@ -291,7 +318,8 @@ impl ScriptWriter for MuseWriter {
             input.brief.clone().unwrap_or_default(),
             input.key_ideas.join("\n"),
             input.source_text.chars().take(24_000).collect::<String>(),
-            input.reel_count
+            input.reel_count,
+            if input.decision { DECISION_SCENE_RULES } else { "" }
         );
         let v = self
             .complete(
@@ -326,6 +354,23 @@ impl ScriptWriter for MuseWriter {
         question_from_json(&v)
     }
 
+    async fn write_decision(
+        &self,
+        script: &str,
+        language: &str,
+        source: &str,
+    ) -> Result<QuestionDraft, ProviderError> {
+        let v = self
+            .complete(
+                "decision",
+                decision_schema(),
+                serde_json::json!([text_part(decision_prompt(script, language, source))]),
+                2500,
+            )
+            .await?;
+        decision_from_json(&v)
+    }
+
     async fn translate(
         &self,
         script: &str,
@@ -335,7 +380,7 @@ impl ScriptWriter for MuseWriter {
     ) -> Result<(String, Option<QuestionDraft>), ProviderError> {
         let q = question.map(|q| serde_json::json!({ "prompt": q.prompt, "options": q.options_json(), "correct_key": q.correct_key, "explanation": q.explanation }));
         let prompt = format!(
-            "Translate from {from} to {to} for frontline staff: spoken, simple, same meaning. Keep option keys unchanged. If there is no question, return null for it.\nScript:\n{script}\nQuestion: {}",
+            "Translate from {from} to {to} for frontline staff: spoken, simple, same meaning. Keep option keys unchanged. Translate an option's consequence when it has one, otherwise return null for it. If there is no question, return null for it.\nScript:\n{script}\nQuestion: {}",
             q.unwrap_or(serde_json::Value::Null)
         );
         let v = self
@@ -402,11 +447,37 @@ fn question_from_json(v: &serde_json::Value) -> Result<QuestionDraft, ProviderEr
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
+    // A translated decision keeps a consequence per option; grades and traits come from the master.
+    let consequences: Vec<String> = v["options"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|o| o["key"].is_string() && o["text"].is_string())
+                .filter_map(|o| o["consequence"].as_str())
+                .filter(|c| !c.trim().is_empty())
+                .map(|c| c.trim().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    let extras = if consequences.len() == options.len() {
+        consequences
+            .into_iter()
+            .map(|consequence| OptionExtra {
+                consequence,
+                grade: "poor".into(),
+                traits: Vec::new(),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let draft = QuestionDraft {
         prompt: v["prompt"].as_str().unwrap_or_default().to_string(),
         options,
         correct_key: v["correct_key"].as_str().unwrap_or_default().to_string(),
         explanation: v["explanation"].as_str().unwrap_or_default().to_string(),
+        extras,
+        outcome_script: None,
     };
     if draft.prompt.is_empty()
         || draft.options.len() < 2

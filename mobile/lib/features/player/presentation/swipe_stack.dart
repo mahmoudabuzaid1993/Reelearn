@@ -310,7 +310,10 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
       );
     });
     final wait = widget.autoAdvanceAfterAnswer;
-    if (wait != null) {
+    // A decision has more to read after the choice (what happens next, what
+    // policy says), so it never moves on by itself.
+    final isDecision = card.isDecision || (outcome?.isDecision ?? false);
+    if (wait != null && !isDecision) {
       await Future<void>.delayed(wait);
       if (!mounted) return;
       final current = _current;
@@ -517,6 +520,18 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
           card: card,
           answer: _answers[card.item.id],
           onPick: (key) => _pick(card, key),
+          isActive: isActive,
+          mediaBuilder: widget.mediaBuilder,
+          onNext: () {
+            if (isActive && _canForward && _height > 0 && !_snap.isAnimating) {
+              _go(_index + 1, _height);
+            }
+          },
+          onPrevious: () {
+            if (isActive && _canBackward && _height > 0 && !_snap.isAnimating) {
+              _go(_index - 1, _height);
+            }
+          },
         );
       case DoneStackCard():
         final tally = rememberedTally(_cards, _answers);
@@ -533,7 +548,10 @@ class _SwipeStackState extends State<SwipeStack> with TickerProviderStateMixin {
           onOpenSaved: widget.onOpenSaved,
           onKeepGoing: widget.onKeepGoing,
         );
-      case BreakStackCard() || LoadingStackCard() || PracticeEndStackCard():
+      case BreakStackCard() ||
+            LoadingStackCard() ||
+            PracticeEndStackCard() ||
+            SeriesEndStackCard():
         return widget.extraCardBuilder?.call(card) ??
             const ColoredBox(color: Brand.paper);
     }

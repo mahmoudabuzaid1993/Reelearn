@@ -120,11 +120,17 @@ impl ScriptWriter for FakeWriter {
                 };
                 ReelScript {
                     title,
-                    script: format!(
-                        "Hi, I'm {p}. Today's minute on {t}: {idea}. Picture the moment on the floor. First, notice it. Then do the small thing right away, and say it out loud so your colleague hears it too. That's it. One thing, done well, every day.",
-                        p = input.presenter_name,
-                        t = input.topic_name.to_lowercase()
-                    ),
+script: if input.decision {
+                        format!(
+                            "You are on shift. {idea}. A customer is waiting, your supervisor is on a call, and the written steps are in the back office. It is your call, right now.",
+                        )
+                    } else {
+                        format!(
+                            "Hi, I'm {p}. Today's minute on {t}: {idea}. Picture the moment on the floor. First, notice it. Then do the small thing right away, and say it out loud so your colleague hears it too. That's it. One thing, done well, every day.",
+                            p = input.presenter_name,
+                            t = input.topic_name.to_lowercase()
+                        )
+                    },
                     caption_line: title_case(&idea).chars().take(70).collect(),
                     source_citation: input.source_title.clone(),
                     tags: fake_tags(&input.topic_name, &idea),
@@ -176,6 +182,61 @@ impl ScriptWriter for FakeWriter {
             ],
             correct_key: "B".into(),
             explanation: why.to_string(),
+            ..Default::default()
+        })
+    }
+
+    async fn write_decision(
+        &self,
+        _script: &str,
+        language: &str,
+        _source: &str,
+    ) -> Result<QuestionDraft, ProviderError> {
+        // (prompt, [text, consequence] x3, policy, outcome)
+        let t: [&str; 9] = match language {
+            "ar" => [
+                "ماذا تفعل الآن؟",
+                "أتصرّف فوراً كما أرى مناسباً",
+                "تُحلّ المشكلة اليوم، لكن لا أحد يعرف ما حدث ولا يمكن تكرار الحل.",
+                "أتّبع الخطوات المكتوبة وأُبلغ مشرفي",
+                "تُحلّ المشكلة ويبقى سجلّ بها، ويعرف الزميل التالي ما يفعل.",
+                "أنتظر حتى تنتهي المناوبة",
+                "تكبر المشكلة ويتحمّلها زميل آخر.",
+                "تقول سياسة الشركة: اتّبع الخطوات المكتوبة وأبلغ مشرفك.",
+                "هكذا يبدو الأمر عندما يُنجز جيداً: خطوة بخطوة، ثم خبر قصير للمشرف.",
+            ],
+            _ => [
+                "What do you do now?",
+                "Sort it out myself, my own way",
+                "It is solved today, but nobody knows what happened and it cannot be repeated.",
+                "Follow the written steps and tell my supervisor",
+                "It is solved, there is a record, and the next colleague knows what to do.",
+                "Leave it until the shift ends",
+                "The problem grows and a colleague has to deal with it.",
+                "Company policy says: follow the written steps and tell your supervisor.",
+                "This is what it looks like done well: step by step, then a short word to the supervisor.",
+            ],
+        };
+        let extra = |consequence: &str, grade: &str, traits: &[&str]| OptionExtra {
+            consequence: consequence.to_string(),
+            grade: grade.to_string(),
+            traits: traits.iter().map(|s| s.to_string()).collect(),
+        };
+        Ok(QuestionDraft {
+            prompt: t[0].to_string(),
+            options: vec![
+                ("A".into(), t[1].to_string()),
+                ("B".into(), t[3].to_string()),
+                ("C".into(), t[5].to_string()),
+            ],
+            correct_key: "B".into(),
+            explanation: t[7].to_string(),
+            extras: vec![
+                extra(t[2], "acceptable", &["independent", "fast"]),
+                extra(t[4], "best", &["by_the_book", "consults"]),
+                extra(t[6], "poor", &["cautious"]),
+            ],
+            outcome_script: Some(t[8].to_string()),
         })
     }
 
@@ -188,6 +249,7 @@ impl ScriptWriter for FakeWriter {
     ) -> Result<(String, Option<QuestionDraft>), ProviderError> {
         let translated = format!("[{to}] {script}");
         let q = match question {
+            Some(q) if q.is_decision() => Some(self.write_decision(script, to, "").await?),
             Some(_) => Some(self.write_question(script, to).await?),
             None => None,
         };

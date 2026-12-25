@@ -61,3 +61,11 @@ voices with the list from `GET /admin/voices`.
 - Platform page (`/platform`, shown only to platform operators): platform keys and prices, companies with usage, billable amounts and budget, plan editor, invoice CSV download.
 - Quality badge in the library and the check's flags in the reel editor and publish screen.
 - Verified: lint and typecheck clean, vitest 14 files / 54 tests, Playwright 18 scenarios (3 new in `e2e/ai.spec.ts`).
+
+## Decision reels, series, topic packs and decision styles (2026-12-25)
+
+- Reel editor: Lesson/Decision format; per-option consequence, grade and decision traits; "What policy says"; outcome script and clip. Studio setup sends the format to the quote and the job.
+- Series (`/series`, `/series/[id]`): create, order, publish, archive. Topic packs (`/packs`) for companies, and a "Topic packs" tab on the Platform page for operators.
+- Learner profiles: a separate "Decision styles" switch and a "How they tend to decide" section on a person's profile.
+- Verified: lint and typecheck clean, vitest 18 files / 85 tests, Playwright 26 scenarios. Against the live API by hand: series list, packs page, pack create/publish/delete on the Platform tab, the profiles switches and a decision reel in the editor.
+- Not checked against the live API: installing a pack, saving a decision reel, the series editor's reorder, a filled decision style. The phone preview does not show the consequence, policy or outcome steps.

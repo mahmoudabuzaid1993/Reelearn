@@ -11,6 +11,8 @@ const NAV = [
   { href: "/studio", key: "studio" },
   { href: "/topics", key: "topics" },
   { href: "/library", key: "library" },
+  { href: "/series", key: "series" },
+  { href: "/packs", key: "packs" },
   { href: "/people", key: "people" },
   { href: "/reports", key: "reports" },
   { href: "/engine", key: "engine" },

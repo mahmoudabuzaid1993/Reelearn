@@ -70,6 +70,7 @@ class ReelPlayable {
     this.whyAmISeeingThis = '',
     this.question,
     this.saved = false,
+    this.format = ReelFormat.lesson,
   });
 
   factory ReelPlayable.fromJson(Json j) => ReelPlayable(
@@ -91,6 +92,7 @@ class ReelPlayable {
             ? null
             : Question.fromJson(asJsonOrNull(j, 'question')!),
         saved: asBool(j, 'saved'),
+        format: ReelFormat.parse(j['format']),
       );
 
   final String id;
@@ -98,6 +100,10 @@ class ReelPlayable {
   final String topicName;
   final String? presenterName;
   final String language;
+
+  /// Lesson unless the API says otherwise (older APIs send nothing).
+  final ReelFormat format;
+  bool get isDecision => format == ReelFormat.decision;
   final int durationMs;
   final String videoUrl;
   final String? captionsUrl;
@@ -125,6 +131,7 @@ class ReelPlayable {
         whyAmISeeingThis: whyAmISeeingThis,
         question: question,
         saved: saved ?? this.saved,
+        format: format,
       );
 
   Json toJson() => {
@@ -133,6 +140,7 @@ class ReelPlayable {
         'topic_name': topicName,
         'presenter_name': presenterName,
         'language': language,
+        'format': format.wire,
         'duration_ms': durationMs,
         'video_url': videoUrl,
         'captions_url': captionsUrl,
@@ -392,6 +400,21 @@ class DailyPlan {
       };
 }
 
+/// One option's share of colleagues' first answers.
+class ChoiceShare {
+  const ChoiceShare({required this.key, required this.pct});
+
+  factory ChoiceShare.fromJson(Json j) =>
+      ChoiceShare(key: asString(j, 'key'), pct: asInt(j, 'pct').clamp(0, 100));
+
+  final String key;
+
+  /// 0..100; the shares of one question sum to 100.
+  final int pct;
+
+  Json toJson() => {'key': key, 'pct': pct};
+}
+
 class AnswerOutcome {
   const AnswerOutcome({
     required this.isCorrect,
@@ -400,25 +423,68 @@ class AnswerOutcome {
     required this.planStatus,
     this.explanation,
     this.stats,
+    this.grade,
+    this.consequence,
+    this.outcomeVideoUrl,
+    this.outcomeDurationMs,
+    this.choiceShares,
   });
 
-  factory AnswerOutcome.fromJson(Json j) => AnswerOutcome(
-        isCorrect: asBool(j, 'is_correct'),
-        correctKey: asString(j, 'correct_key'),
-        explanation: asStringOrNull(j, 'explanation'),
-        nextDueOn: asString(j, 'next_due_on'),
-        planStatus: PlanStatus.parse(j['plan_status']),
-        stats: asJsonOrNull(j, 'stats') == null
-            ? null
-            : UserStats.fromJson(asJsonOrNull(j, 'stats')!),
-      );
+  factory AnswerOutcome.fromJson(Json j) {
+    final shares = asJsonList(j, 'choice_shares')
+        .map(ChoiceShare.fromJson)
+        .where((s) => s.key.isNotEmpty)
+        .toList(growable: false);
+    final clip = asStringOrNull(j, 'outcome_video_url');
+    return AnswerOutcome(
+      isCorrect: asBool(j, 'is_correct'),
+      correctKey: asString(j, 'correct_key'),
+      explanation: asStringOrNull(j, 'explanation'),
+      nextDueOn: asString(j, 'next_due_on'),
+      planStatus: PlanStatus.parse(j['plan_status']),
+      stats: asJsonOrNull(j, 'stats') == null
+          ? null
+          : UserStats.fromJson(asJsonOrNull(j, 'stats')!),
+      grade: DecisionGrade.parse(j['grade']),
+      consequence: asStringOrNull(j, 'consequence'),
+      outcomeVideoUrl: clip == null || clip.isEmpty ? null : clip,
+      outcomeDurationMs: asIntOrNull(j, 'outcome_duration_ms'),
+      choiceShares: shares.isEmpty ? null : shares,
+    );
+  }
 
   final bool isCorrect;
+
+  /// The right answer; for a decision reel, the best option.
   final String correctKey;
+
+  /// For a decision reel: what the company's policy says.
   final String? explanation;
   final String nextDueOn;
   final PlanStatus planStatus;
   final UserStats? stats;
+
+  /// Decision reels: how the chosen option rates.
+  final DecisionGrade? grade;
+
+  /// Decision reels: what happens next after the chosen option.
+  final String? consequence;
+
+  /// Decision reels: a clip of the best option done well, when one exists.
+  final String? outcomeVideoUrl;
+  final int? outcomeDurationMs;
+
+  /// How colleagues chose, or null when the server does not share it (fewer
+  /// than ten answers, or the company switched it off).
+  final List<ChoiceShare>? choiceShares;
+
+  /// The answer belongs to a decision reel (the API graded the choice).
+  bool get isDecision => grade != null || consequence != null;
+
+  /// The grade to show: the API's, or best/poor from `is_correct` when an
+  /// older API sent none.
+  DecisionGrade get shownGrade =>
+      grade ?? (isCorrect ? DecisionGrade.best : DecisionGrade.poor);
 
   Json toJson() => {
         'is_correct': isCorrect,
@@ -427,6 +493,11 @@ class AnswerOutcome {
         'next_due_on': nextDueOn,
         'plan_status': planStatus.wire,
         'stats': stats?.toJson(),
+        'grade': grade?.wire,
+        'consequence': consequence,
+        'outcome_video_url': outcomeVideoUrl,
+        'outcome_duration_ms': outcomeDurationMs,
+        'choice_shares': choiceShares?.map((s) => s.toJson()).toList(),
       };
 }
 
@@ -554,6 +625,7 @@ class ReelCard {
     this.presenterName,
     this.thumbnailUrl,
     this.seen = false,
+    this.format = ReelFormat.lesson,
   });
 
   factory ReelCard.fromJson(Json j) => ReelCard(
@@ -566,6 +638,7 @@ class ReelCard {
         thumbnailUrl: asStringOrNull(j, 'thumbnail_url'),
         saved: asBool(j, 'saved'),
         seen: asBool(j, 'seen'),
+        format: ReelFormat.parse(j['format']),
       );
 
   final String id;
@@ -578,6 +651,9 @@ class ReelCard {
   final bool saved;
   final bool seen;
 
+  /// The library contract does not carry this yet; lesson until it does.
+  final ReelFormat format;
+
   ReelCard copyWith({bool? saved}) => ReelCard(
         id: id,
         title: title,
@@ -588,6 +664,7 @@ class ReelCard {
         thumbnailUrl: thumbnailUrl,
         saved: saved ?? this.saved,
         seen: seen,
+        format: format,
       );
 
   Json toJson() => {
@@ -600,6 +677,7 @@ class ReelCard {
         'thumbnail_url': thumbnailUrl,
         'saved': saved,
         'seen': seen,
+        'format': format.wire,
       };
 }
 
@@ -614,4 +692,110 @@ class Page<T> {
 
   final List<T> items;
   final String? nextCursor;
+}
+
+/// One reel of a series, in order.
+class SeriesReel {
+  const SeriesReel({
+    required this.reelId,
+    required this.position,
+    required this.title,
+    required this.done,
+    this.format = ReelFormat.lesson,
+    this.durationMs = 0,
+    this.thumbnailUrl,
+  });
+
+  factory SeriesReel.fromJson(Json j) => SeriesReel(
+        reelId: asString(j, 'reel_id'),
+        position: asInt(j, 'position'),
+        title: asString(j, 'title'),
+        format: ReelFormat.parse(j['format']),
+        durationMs: asInt(j, 'duration_ms'),
+        thumbnailUrl: asStringOrNull(j, 'thumbnail_url'),
+        done: asBool(j, 'done'),
+      );
+
+  final String reelId;
+  final int position;
+  final String title;
+  final ReelFormat format;
+  final int durationMs;
+  final String? thumbnailUrl;
+  final bool done;
+
+  SeriesReel copyWith({bool? done}) => SeriesReel(
+        reelId: reelId,
+        position: position,
+        title: title,
+        format: format,
+        durationMs: durationMs,
+        thumbnailUrl: thumbnailUrl,
+        done: done ?? this.done,
+      );
+}
+
+/// A series the person can follow and how far they are. [reels] is filled on
+/// the detail response only.
+class MySeries {
+  const MySeries({
+    required this.id,
+    required this.title,
+    required this.total,
+    required this.done,
+    this.titleAr,
+    this.description,
+    this.nextReelId,
+    this.coverUrl,
+    this.minutes = 0,
+    this.reels = const [],
+  });
+
+  factory MySeries.fromJson(Json j) {
+    final reels = asJsonList(j, 'reels')
+        .map(SeriesReel.fromJson)
+        .where((r) => r.reelId.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.position.compareTo(b.position));
+    final next = asStringOrNull(j, 'next_reel_id');
+    return MySeries(
+      id: asString(j, 'id'),
+      title: asString(j, 'title'),
+      titleAr: asStringOrNull(j, 'title_ar'),
+      description: asStringOrNull(j, 'description'),
+      total: asInt(j, 'total'),
+      done: asInt(j, 'done'),
+      nextReelId: next == null || next.isEmpty ? null : next,
+      coverUrl: asStringOrNull(j, 'cover_url'),
+      minutes: asInt(j, 'minutes'),
+      reels: List.unmodifiable(reels),
+    );
+  }
+
+  final String id;
+  final String title;
+  final String? titleAr;
+  final String? description;
+  final int total;
+  final int done;
+
+  /// The first reel not finished yet; null once the series is complete.
+  final String? nextReelId;
+  final String? coverUrl;
+  final int minutes;
+  final List<SeriesReel> reels;
+
+  bool get isComplete => nextReelId == null;
+  bool get started => done > 0;
+
+  /// 0..1 for the progress bar.
+  double get fraction => total <= 0 ? 0 : (done / total).clamp(0, 1).toDouble();
+
+  /// The Arabic title in an Arabic app when the company wrote one.
+  String titleFor(String languageCode) {
+    final ar = titleAr;
+    return languageCode == 'ar' && ar != null && ar.trim().isNotEmpty
+        ? ar
+        : title;
+  }
 }

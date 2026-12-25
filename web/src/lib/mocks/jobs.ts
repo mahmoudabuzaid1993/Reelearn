@@ -72,6 +72,7 @@ function materializeReels(job: GenerationJob): void {
       source_id: job.source_id,
       generation_job_id: job.id,
       kind: params.style,
+      format: params.format ?? "lesson",
       status: "draft",
       title,
       language: params.languages[0] ?? "en",

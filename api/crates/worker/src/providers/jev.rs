@@ -363,6 +363,7 @@ mod tests {
                 ],
                 correct_key: "a".into(),
                 explanation: String::new(),
+                ..Default::default()
             }),
             tag_candidates: vec!["fire safety".into(), "exits".into()],
         }

@@ -19,6 +19,9 @@ Last verified 2026-11-04 on this machine with Flutter 3.47.9 (stable) / Dart 3.1
 | `/today` | Plan summary, streak chip, yesterday line, empty / done states | done | `today_screens_test` |
 | `/today/play` | **The swipe stack** (reel, question, question_only, done cards) | done | `swipe_stack_test` (renders, forward gating toast and stays, answered allows forward, backward always, done card last with nothing after, reduced motion, segment states, 90 % watch event once, close, RTL), `stack_model_test`, `question_card_test` (pick once, mint reveal, no red anywhere in the tree, offline note) |
 | `/today/done` | Done summary (mint check, remembered X of N, streak, freeze note, Back to work, Saved) | done | `today_screens_test` |
+| `/today/series/:id` | Series: progress ("3 of 7"), reels in order with done ticks, Start / Continue, "Series complete" | done | `series_test` |
+| `/today/series/:id/play` | A series in the swipe stack: next unfinished reel, its question, the one after, then an end card (complete only when the API says so; never loops) | done | `series_test` |
+| `/settings/profile` | "Your learning profile", with "How you tend to decide" (two-pole bar per axis, decisions count, who can see it, not a rating) | done | `my_profile_test`, `decision_style_test` |
 | `/saved` | Grid, search, topic chips, saved-only, save toggles, anonymous "Ask for a reel" | done | — |
 | `/progress` | "You remember N %" headline, weekly bars, by topic, milestones | done | — |
 | `/settings` | Language ar/en/ur/bn, slot, channel, captions, reminders, streak freeze, extra reels, pause 2 weeks, "What Al Wadi Retail can see", data export, sign out | done | `settings_test` (patch captions/language/channel, pause/resume, export) |
@@ -53,7 +56,15 @@ right-to-left sign-in renders correctly. This run found and fixed a crash when t
 (a provider was changed while the screen was building), cut-off labels on the player's side rail,
 a code hint that said four digits (production codes have six) and "1 days" on Progress.
 
+## Decision reels, colleagues' choices, listening with the phone locked (2026-12-25)
+
+- Decision reels: "Your call" chip on the reel and in lists; on the question card choose, then "What happens next" + a gentle line, the strongest option marked, then "What policy says", then "See it done well" (the outcome clip over the card). Lesson reels are unchanged. `decision_card_test`.
+- "How colleagues chose": a thin bar per option after answering, hidden when the API sends no shares. Same test file.
+- Listen only keeps playing when the app leaves the foreground (`playbackOnLifecycle` in `video_reel_media.dart`, `UIBackgroundModes: audio` in `Info.plist`). `listen_only_lifecycle_test` covers the rule, not a real phone.
+
 ## Not yet verified
+
+- Listen only with the phone locked, on a real iPhone and a real Android phone. iOS: the rule, the audio session and the background mode are in place, but only a device shows whether iOS keeps the sound going after the lock. Android: there is no foreground service, so the sound continues only while Android keeps the app's process running; expect it to finish the current reel in most cases and to be cut on phones with aggressive battery saving. No lock-screen controls on either platform.
 
 - Video playback with a real reel: the demo data's media files are placeholders, so the player shows no picture.
 - Camera recording (the simulator has no camera) and anything on a physical phone.

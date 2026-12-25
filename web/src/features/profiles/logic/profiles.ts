@@ -1,4 +1,4 @@
-import type { EngagementLevel, LearnerProfile, ProfileOverview, ProfilePreference } from "@/lib/api/types";
+import type { DecisionAxis, DecisionTrait, EngagementLevel, LearnerProfile, ProfileOverview, ProfilePreference } from "@/lib/api/types";
 
 export type Tone = "mint" | "ink" | "neutral" | "coral" | "outline";
 
@@ -55,4 +55,24 @@ export function filterPeople(people: ProfileOverview["people"], filter: PeopleFi
 /** Whether there is anything to say about the person yet. */
 export function hasEvidence(profile: LearnerProfile): boolean {
   return profile.personalized && profile.evidence.confidence !== "none";
+}
+
+/** Where the marker sits on a two-pole bar, kept inside the track. */
+export function axisPosition(position: number): number {
+  if (!Number.isFinite(position)) return 50;
+  return Math.max(0, Math.min(100, Math.round(position)));
+}
+
+/** The pole someone leans to on an axis, or null when they are balanced. */
+export function leanTrait(axis: Pick<DecisionAxis, "lean" | "low" | "high">): DecisionTrait | null {
+  return axis.lean === "low" ? axis.low : axis.lean === "high" ? axis.high : null;
+}
+
+export type DecisionStyleState = "hidden" | "off" | "not_enough" | "shown";
+
+/** What the "How they tend to decide" section shows for a profile. */
+export function decisionStyleState(profile: Pick<LearnerProfile, "personalized" | "decision_style" | "decision_style_visible_to_company">): DecisionStyleState {
+  if (!profile.personalized) return "hidden";
+  if (!profile.decision_style_visible_to_company) return "off";
+  return profile.decision_style ? "shown" : "not_enough";
 }

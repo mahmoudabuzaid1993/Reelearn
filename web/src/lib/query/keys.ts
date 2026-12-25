@@ -25,5 +25,9 @@ export const keys = {
   platformIntegrations: ["platform-integrations"] as const,
   platformTenants: (month: string) => ["platform-tenants", month] as const,
   engineInsights: (range: string) => ["engine-insights", range] as const,
+  series: ["series"] as const,
+  seriesOne: (id: string) => ["series", id] as const,
+  packs: ["packs"] as const,
+  platformPacks: ["platform-packs"] as const,
   audit: (params: Record<string, string | undefined>) => ["audit", params] as const,
 };

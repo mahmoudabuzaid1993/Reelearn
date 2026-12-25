@@ -58,22 +58,46 @@ export const generationSchema = z.object({
   presenter: z.object({ name: z.string().optional(), avatar_id: z.string().optional(), voice_id: z.string().optional() }).optional(),
   reviewer_id: z.string().optional(),
   brief: z.string().max(600).optional(),
+  format: z.enum(["lesson", "decision"]).optional(),
 });
 export type GenerationInput = z.infer<typeof generationSchema>;
 
-export const reelEditSchema = z.object({
-  title: z.string().trim().min(3, "required"),
-  script: z.string().trim().min(20, "script").max(900, "scriptMax"),
-  source_citation: z.string().trim().optional(),
-  compliance_tag: z.string().trim().optional(),
-  presenter_voice: z.string().optional(),
-  question: z.object({
-    prompt: z.string().trim().min(5, "required"),
-    options: z.array(z.object({ key: z.string(), text: z.string().trim().min(1, "required") })).length(3),
-    correct_key: z.string().min(1, "required"),
-    explanation: z.string().trim().optional(),
-  }),
-});
+export const DECISION_TRAITS = ["by_the_book", "flexible", "cautious", "bold", "thorough", "fast", "consults", "independent", "diplomatic", "direct", "company_first", "customer_first"] as const;
+
+export const reelEditSchema = z
+  .object({
+    title: z.string().trim().min(3, "required"),
+    script: z.string().trim().min(20, "script").max(900, "scriptMax"),
+    // Absent means a lesson, as it does in the API.
+    format: z.enum(["lesson", "decision"]).optional(),
+    outcome_script: z.string().trim().max(900, "scriptMax").optional(),
+    source_citation: z.string().trim().optional(),
+    compliance_tag: z.string().trim().optional(),
+    presenter_voice: z.string().optional(),
+    question: z.object({
+      prompt: z.string().trim().min(5, "required"),
+      options: z
+        .array(
+          z.object({
+            key: z.string(),
+            text: z.string().trim().min(1, "required"),
+            consequence: z.string().trim().optional(),
+            grade: z.enum(["best", "acceptable", "poor"]).optional(),
+            traits: z.array(z.enum(DECISION_TRAITS)).max(2, "traits").optional(),
+          }),
+        )
+        .length(3),
+      correct_key: z.string().min(1, "required"),
+      explanation: z.string().trim().optional(),
+    }),
+  })
+  .superRefine((value, ctx) => {
+    if (value.format !== "decision") return;
+    // The server refuses a decision reel whose options do not all say what happens next.
+    value.question.options.forEach((option, i) => {
+      if (!option.consequence) ctx.addIssue({ code: "custom", message: "consequence", path: ["question", "options", i, "consequence"] });
+    });
+  });
 export type ReelEditInput = z.infer<typeof reelEditSchema>;
 
 export const publishSchema = z.object({

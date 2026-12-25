@@ -30,6 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let state = AppState::connect(config).await?;
             let summary = reelearn_api::seed::seed_demo(&state).await?;
             println!("{summary}");
+            println!("{}", reelearn_api::seed::seed_demo_formats(&state).await?);
             return Ok(());
         }
         Some("grant-platform-operator") => {

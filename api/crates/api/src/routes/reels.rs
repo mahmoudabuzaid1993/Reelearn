@@ -107,6 +107,7 @@ async fn get_reel(
 fn validate_question(
     q: &QuestionWrite,
     existing: Option<&reels::QuestionRow>,
+    format: ReelFormat,
 ) -> Result<(String, serde_json::Value, String, Option<String>), ApiError> {
     let prompt = q
         .prompt
@@ -153,7 +154,74 @@ fn validate_question(
         .explanation
         .clone()
         .or_else(|| existing.and_then(|e| e.explanation.clone()));
+    let options = decision_options(options, &correct, format)?;
     Ok((prompt, serde_json::to_value(options)?, correct, explanation))
+}
+
+/// Decision reels: the best option is the correct one, every option has a consequence and a
+/// grade, and traits are poles of the decision-style axes. Lessons carry none of these.
+fn decision_options(
+    options: Vec<QuestionOption>,
+    correct: &str,
+    format: ReelFormat,
+) -> Result<Vec<QuestionOption>, ApiError> {
+    use reelearn_domain::decision::{is_trait, GRADES};
+    if format == ReelFormat::Lesson {
+        return Ok(options
+            .into_iter()
+            .map(|o| QuestionOption {
+                key: o.key,
+                text: o.text,
+                consequence: None,
+                grade: None,
+                traits: None,
+            })
+            .collect());
+    }
+    let mut out = Vec::with_capacity(options.len());
+    for o in options {
+        let consequence = o
+            .consequence
+            .map(|c| c.trim().to_string())
+            .filter(|c| !c.is_empty())
+            .ok_or_else(|| {
+                ApiError::field(
+                    "question.options",
+                    "every option of a decision reel needs a consequence",
+                )
+            })?;
+        let grade = if o.key == correct {
+            "best".to_string()
+        } else {
+            match o.grade.as_deref() {
+                None | Some("best") => "poor".to_string(),
+                Some(g) if GRADES.contains(&g) => g.to_string(),
+                Some(_) => {
+                    return Err(ApiError::field(
+                        "question.options",
+                        "grade must be best, acceptable or poor",
+                    ))
+                }
+            }
+        };
+        let mut traits = o.traits.unwrap_or_default();
+        traits.sort();
+        traits.dedup();
+        if let Some(bad) = traits.iter().find(|t| !is_trait(t)) {
+            return Err(ApiError::field(
+                "question.options",
+                &format!("{bad} is not a decision-style trait"),
+            ));
+        }
+        out.push(QuestionOption {
+            key: o.key,
+            text: o.text,
+            consequence: Some(consequence),
+            grade: Some(grade),
+            traits: Some(traits),
+        });
+    }
+    Ok(out)
 }
 
 async fn invalidate_reel(state: &AppState, reel_id: Uuid) {
@@ -174,13 +242,19 @@ async fn patch(
     let content_changed = body.title.is_some()
         || body.script.is_some()
         || body.question.is_some()
-        || body.presenter.is_some();
+        || body.presenter.is_some()
+        || body.outcome_script.is_some()
+        || body.format.is_some_and(|f| f.as_str() != r.format);
     if r.status == ReelStatus::Published && content_changed {
         // A new version goes back through review; learners who saw v1 keep their memory states.
         r = reels::bump_version_for_review(tx.conn(), r.id).await?;
     } else if matches!(r.status, ReelStatus::Approved | ReelStatus::Rejected) && content_changed {
         r = reels::set_status(tx.conn(), r.id, ReelStatus::Draft).await?;
     }
+    let outcome_changed = body
+        .outcome_script
+        .as_deref()
+        .is_some_and(|s| Some(s) != r.outcome_script.as_deref());
     let r = reels::update(
         tx.conn(),
         r.id,
@@ -190,15 +264,36 @@ async fn patch(
             source_citation: body.source_citation,
             presenter: body.presenter,
             compliance_tag: body.compliance_tag,
+            format: body.format.map(|f| f.as_str().to_string()),
+            outcome_script: body.outcome_script,
             ..Default::default()
         },
     )
     .await?;
-    if let Some(q) = &body.question {
-        let existing = reels::question_for_reel_in(tx.conn(), r.id, &r.language, &r.language)
-            .await?
-            .filter(|e| e.language == r.language);
-        let (prompt, options, correct, explanation) = validate_question(q, existing.as_ref())?;
+    if outcome_changed {
+        // The rendered outcome clip no longer matches its script; regenerating the visual renders it again.
+        reels::clear_outcome_video(tx.conn(), r.id).await?;
+    }
+    let r = reels::get(tx.conn(), r.id).await?;
+    let format = views::reel_format(&r);
+    let existing = reels::question_for_reel_in(tx.conn(), r.id, &r.language, &r.language)
+        .await?
+        .filter(|e| e.language == r.language);
+    // Switching the format re-checks the question on file against the new format's rules.
+    let rewrite = QuestionWrite {
+        prompt: None,
+        options: None,
+        correct_key: None,
+        explanation: None,
+    };
+    let question = match (&body.question, body.format, &existing) {
+        (Some(q), _, _) => Some(q),
+        (None, Some(_), Some(_)) => Some(&rewrite),
+        _ => None,
+    };
+    if let Some(q) = question {
+        let (prompt, options, correct, explanation) =
+            validate_question(q, existing.as_ref(), format)?;
         reels::upsert_question(
             tx.conn(),
             auth.tenant_id,

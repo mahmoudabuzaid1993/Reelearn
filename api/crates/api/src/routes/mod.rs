@@ -6,10 +6,12 @@ pub mod engine;
 pub mod learn;
 pub mod manager;
 pub mod me;
+pub mod packs;
 pub mod people;
 pub mod platform;
 pub mod reels;
 pub mod reports;
+pub mod series;
 pub mod settings;
 pub mod sme;
 pub mod studio;
@@ -160,6 +162,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(me::routes())
         .merge(learn::routes())
         .merge(engine::routes())
+        .merge(series::learner_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             roles::require_signed_in,
@@ -188,6 +191,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(reports::routes())
         .merge(settings::routes())
         .merge(engine::admin_routes())
+        .merge(series::admin_routes())
+        .merge(packs::admin_routes())
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
             roles::require_admin,

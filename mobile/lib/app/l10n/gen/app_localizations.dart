@@ -1653,6 +1653,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You watch reels again.'**
   String get traitRewatcher;
+
+  /// No description provided for @decisionChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Your call'**
+  String get decisionChip;
+
+  /// No description provided for @swipeHintDecision.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe up to make your call'**
+  String get swipeHintDecision;
+
+  /// No description provided for @whatHappensNext.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens next'**
+  String get whatHappensNext;
+
+  /// No description provided for @gradeBest.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s the strongest choice'**
+  String get gradeBest;
+
+  /// No description provided for @gradeAcceptable.
+  ///
+  /// In en, this message translates to:
+  /// **'A reasonable choice — there\'s a stronger one'**
+  String get gradeAcceptable;
+
+  /// No description provided for @gradePoor.
+  ///
+  /// In en, this message translates to:
+  /// **'There\'s a better way'**
+  String get gradePoor;
+
+  /// No description provided for @yourChoiceTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Your choice'**
+  String get yourChoiceTag;
+
+  /// No description provided for @strongestChoiceTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Strongest choice'**
+  String get strongestChoiceTag;
+
+  /// No description provided for @whatPolicySays.
+  ///
+  /// In en, this message translates to:
+  /// **'What policy says'**
+  String get whatPolicySays;
+
+  /// No description provided for @seeItDoneWell.
+  ///
+  /// In en, this message translates to:
+  /// **'See it done well'**
+  String get seeItDoneWell;
+
+  /// No description provided for @backToYourChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to your choice'**
+  String get backToYourChoice;
+
+  /// No description provided for @nextReelButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Next reel'**
+  String get nextReelButton;
+
+  /// No description provided for @colleaguesChoseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How colleagues chose'**
+  String get colleaguesChoseTitle;
+
+  /// No description provided for @colleaguesChoseThis.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}% of colleagues chose this'**
+  String colleaguesChoseThis(int pct);
+
+  /// No description provided for @sharePct.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}%'**
+  String sharePct(int pct);
+
+  /// No description provided for @seriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Series'**
+  String get seriesTitle;
+
+  /// No description provided for @seriesProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total}'**
+  String seriesProgress(int done, int total);
+
+  /// No description provided for @seriesMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{about 1 minute} other{about {count} minutes}}'**
+  String seriesMinutes(int count);
+
+  /// No description provided for @seriesStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get seriesStart;
+
+  /// No description provided for @seriesContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get seriesContinue;
+
+  /// No description provided for @seriesReelsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'In this series'**
+  String get seriesReelsTitle;
+
+  /// No description provided for @seriesComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Series complete'**
+  String get seriesComplete;
+
+  /// No description provided for @seriesCompleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You finished every reel in this series.'**
+  String get seriesCompleteBody;
+
+  /// No description provided for @seriesPausedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s the series for now'**
+  String get seriesPausedTitle;
+
+  /// No description provided for @seriesPausedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} finished. Come back any time for the rest.'**
+  String seriesPausedBody(int done, int total);
+
+  /// No description provided for @seriesBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the series'**
+  String get seriesBack;
+
+  /// No description provided for @reasonSeries.
+  ///
+  /// In en, this message translates to:
+  /// **'Next in your series'**
+  String get reasonSeries;
+
+  /// No description provided for @decisionStyleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How you tend to decide'**
+  String get decisionStyleTitle;
+
+  /// No description provided for @decisionStyleBasedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Based on 1 decision} other{Based on {count} decisions}}'**
+  String decisionStyleBasedOn(int count);
+
+  /// No description provided for @decisionStyleEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Make a few more choices in decision reels to see this'**
+  String get decisionStyleEmpty;
+
+  /// No description provided for @decisionStyleVisible.
+  ///
+  /// In en, this message translates to:
+  /// **'Your company\'s admins can see this'**
+  String get decisionStyleVisible;
+
+  /// No description provided for @decisionStyleHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only you can see this'**
+  String get decisionStyleHidden;
+
+  /// No description provided for @decisionStyleNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This describes the choices you make in training scenarios. It is not a rating.'**
+  String get decisionStyleNote;
+
+  /// No description provided for @decisionStyleLean.
+  ///
+  /// In en, this message translates to:
+  /// **'Your strongest lean: {trait}'**
+  String decisionStyleLean(String trait);
+
+  /// No description provided for @decideByTheBook.
+  ///
+  /// In en, this message translates to:
+  /// **'By the book'**
+  String get decideByTheBook;
+
+  /// No description provided for @decideFlexible.
+  ///
+  /// In en, this message translates to:
+  /// **'Flexible'**
+  String get decideFlexible;
+
+  /// No description provided for @decideCautious.
+  ///
+  /// In en, this message translates to:
+  /// **'Cautious'**
+  String get decideCautious;
+
+  /// No description provided for @decideBold.
+  ///
+  /// In en, this message translates to:
+  /// **'Bold'**
+  String get decideBold;
+
+  /// No description provided for @decideThorough.
+  ///
+  /// In en, this message translates to:
+  /// **'Thorough'**
+  String get decideThorough;
+
+  /// No description provided for @decideFast.
+  ///
+  /// In en, this message translates to:
+  /// **'Fast'**
+  String get decideFast;
+
+  /// No description provided for @decideConsults.
+  ///
+  /// In en, this message translates to:
+  /// **'Asks others'**
+  String get decideConsults;
+
+  /// No description provided for @decideIndependent.
+  ///
+  /// In en, this message translates to:
+  /// **'Independent'**
+  String get decideIndependent;
+
+  /// No description provided for @decideDiplomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Diplomatic'**
+  String get decideDiplomatic;
+
+  /// No description provided for @decideDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct'**
+  String get decideDirect;
+
+  /// No description provided for @decideCompanyFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Company first'**
+  String get decideCompanyFirst;
+
+  /// No description provided for @decideCustomerFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer first'**
+  String get decideCustomerFirst;
 }
 
 class _AppLocalizationsDelegate

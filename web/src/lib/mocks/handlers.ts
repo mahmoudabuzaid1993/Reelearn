@@ -1,10 +1,13 @@
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
-import type { AssignmentWrite, Export, GenerationRequest, Problem, Reel, ReelPatch, Source, SourceCreate, Tenant, TopicCreate, UserCreate } from "@/lib/api/types";
+import type { AssignmentWrite, AvailablePack, Export, GenerationRequest, Pack, Problem, Reel, ReelPatch, Series, Source, SourceCreate, Tenant, Topic, TopicCreate, UserCreate } from "@/lib/api/types";
 import { apiBaseUrl } from "@/lib/auth/config";
 import { buildQuote } from "@/features/studio/logic/quote";
 import { approvalRoleFor, awaitingLabel, canPublish } from "@/features/studio/logic/approvals";
 import { previewImport } from "@/features/people/logic/csv";
 import { applyLibraryFilters } from "@/features/library/logic/filters";
+import { gradeFor, missingConsequences, TRAITS } from "@/features/studio/logic/decision";
+import { MAX_SERIES_REELS, MIN_PUBLISHED_REELS } from "@/features/series/logic/series";
+import type { MockPack, MockSeries } from "./fixtures/catalog";
 import { DEV_OTP_CODE, tokenPairFor, userFromToken } from "./auth";
 import { db, newId, nowIso, persist, record } from "./db";
 import { toListItem } from "./fixtures/content";
@@ -57,6 +60,63 @@ function jobOrNull(id: string) {
   if (!job) return null;
   return materializeJob(job, db.jobRuns[id]);
 }
+
+/** A series as the API returns it: counts always, the ordered reels on detail responses. */
+function seriesOut(row: MockSeries, withReels: boolean): Series {
+  const reels = row.reel_ids.map((id) => db.reels.find((r) => r.id === id)).filter((r): r is Reel => Boolean(r));
+  const base: Series = {
+    id: row.id,
+    title: row.title,
+    title_ar: row.title_ar,
+    description: row.description,
+    status: row.status,
+    reel_count: reels.length,
+    published_count: reels.filter((r) => r.status === "published").length,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+  if (!withReels) return base;
+  return {
+    ...base,
+    reels: reels.map((r, i) => ({
+      reel_id: r.id,
+      position: i + 1,
+      title: r.title,
+      status: r.status,
+      format: r.format ?? "lesson",
+      duration_ms: r.duration_ms ?? null,
+      thumbnail_url: r.thumbnail_url ?? null,
+      topic_name: db.topics.find((t) => t.id === r.topic_id)?.name ?? "",
+    })),
+  };
+}
+
+/** Problems with a list of reels for a series, or null when it is fine. */
+function seriesReelsProblem(ids: string[]) {
+  if (ids.length > MAX_SERIES_REELS) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "reel_ids", message: `a series holds at most ${MAX_SERIES_REELS} reels` }]);
+  if (new Set(ids).size !== ids.length) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "reel_ids", message: "lists a reel twice" }]);
+  if (ids.some((id) => !db.reels.some((r) => r.id === id))) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "reel_ids", message: "contains an unknown reel" }]);
+  return null;
+}
+
+function publishedIn(ids: string[]): number {
+  return ids.filter((id) => db.reels.find((r) => r.id === id)?.status === "published").length;
+}
+
+function packOut(pack: MockPack): Pack {
+  const { content: _content, ...rest } = pack;
+  void _content;
+  return rest;
+}
+
+/** Packs this company may install (published, and open to all or granted to it) or already has. */
+function availablePacks(): AvailablePack[] {
+  return db.packs
+    .filter((p) => db.packInstalls[p.id] || (p.status === "published" && (p.open_to_all || p.granted_to.includes(db.tenant.id))))
+    .map((p) => ({ id: p.id, slug: p.slug, name: p.name, name_ar: p.name_ar, description: p.description, languages: p.languages, topic_count: p.topic_count, reel_count: p.reel_count, installed_at: db.packInstalls[p.id] ?? null }));
+}
+
+const profilesOverview = () => profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null, db.profiles?.decisionStyles ?? false);
 
 const latency = () => new Promise((r) => setTimeout(r, 120));
 
@@ -489,14 +549,37 @@ export const handlers = [
     if (patch.source_citation !== undefined) reel.source_citation = patch.source_citation;
     if (patch.compliance_tag !== undefined) reel.compliance_tag = patch.compliance_tag;
     if (patch.presenter !== undefined) reel.presenter = patch.presenter as never;
-    if (patch.question) {
+    const format = patch.format ?? reel.format ?? "lesson";
+    const decision = format === "decision";
+    const correctKey = patch.question?.correct_key ?? reel.question?.correct_key ?? "";
+    const options = patch.question?.options ?? (patch.format !== undefined ? reel.question?.options : undefined);
+    if (decision && options) {
+      const drafts = options.map((o) => ({ key: o.key ?? "", text: o.text ?? "", consequence: o.consequence }));
+      if (missingConsequences(drafts).length > 0) {
+        return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "question.options", message: "every option of a decision reel needs a consequence" }]);
+      }
+      const unknown = options.flatMap((o) => o.traits ?? []).find((t) => !TRAITS.includes(t));
+      if (unknown) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "question.options", message: `${unknown} is not a decision-style trait` }]);
+    }
+    reel.format = format;
+    if (patch.outcome_script !== undefined && patch.outcome_script !== (reel.outcome_script ?? "")) {
+      // The rendered clip no longer matches the script, so it is dropped until the visual is regenerated.
+      reel.outcome_script = patch.outcome_script || null;
+      reel.outcome_video_url = null;
+      reel.outcome_duration_ms = null;
+    }
+    if (patch.question || options) {
       reel.question = {
         id: reel.question?.id ?? newId(),
         language: reel.question?.language ?? reel.language,
-        prompt: patch.question.prompt ?? reel.question?.prompt ?? "",
-        options: (patch.question.options ?? reel.question?.options ?? []).map((o) => ({ key: o.key ?? "", text: o.text ?? "" })),
-        correct_key: patch.question.correct_key ?? reel.question?.correct_key,
-        explanation: patch.question.explanation ?? reel.question?.explanation ?? null,
+        prompt: patch.question?.prompt ?? reel.question?.prompt ?? "",
+        options: (options ?? reel.question?.options ?? []).map((o) =>
+          decision
+            ? { key: o.key ?? "", text: o.text ?? "", consequence: (o.consequence ?? "").trim(), grade: gradeFor(o.key ?? "", correctKey, o.grade), traits: [...new Set(o.traits ?? [])].sort() }
+            : { key: o.key ?? "", text: o.text ?? "" },
+        ),
+        correct_key: correctKey || undefined,
+        explanation: patch.question?.explanation ?? reel.question?.explanation ?? null,
       };
     }
     if (wasPublished) {
@@ -517,6 +600,11 @@ export const handlers = [
     db.tenant.credits = (db.tenant.credits ?? 0) - cost;
     const job = createJob({ source_id: reel.source_id ?? "", topic_id: reel.topic_id, languages: [reel.language], reel_count: 1, style: reel.kind === "motion" ? "motion" : reel.kind === "broll" ? "broll" : "ai_avatar" }, cost);
     job.reel_ids = [reel.id];
+    if ((body.what ?? ["visual"]).includes("visual") && reel.format === "decision" && reel.outcome_script) {
+      // Regenerating the visual renders the outcome clip again.
+      reel.outcome_video_url = `https://media.reelearn.example/outcomes/${reel.id}.mp4`;
+      reel.outcome_duration_ms = 20_000;
+    }
     persist();
     return HttpResponse.json(job, { status: 202 });
   })),
@@ -588,6 +676,208 @@ export const handlers = [
     return HttpResponse.json(reel);
   })),
 
+  // ---------------------------------------------------------------- series
+  http.get(url("/admin/series"), authed(() => HttpResponse.json({ items: db.series.map((row) => seriesOut(row, false)), next_cursor: null }))),
+  http.post(url("/admin/series"), authed(async ({ request }) => {
+    await latency();
+    const body = (await request.json()) as { title?: string; title_ar?: string; description?: string; reel_ids?: string[] };
+    const title = (body.title ?? "").trim();
+    if (!title || title.length > 120) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "title", message: "must be 1 to 120 characters" }]);
+    const bad = seriesReelsProblem(body.reel_ids ?? []);
+    if (bad) return bad;
+    const row: MockSeries = { id: newId(), title, title_ar: body.title_ar?.trim() || null, description: body.description?.trim() || null, status: "draft", reel_ids: body.reel_ids ?? [], created_at: nowIso(), updated_at: nowIso() };
+    db.series.unshift(row);
+    record({ actor: null, action: "series.created", entity: "series", entity_id: row.id, diff: null });
+    persist();
+    return HttpResponse.json(seriesOut(row, true), { status: 201 });
+  })),
+  http.get(url("/admin/series/:series_id"), authed(({ params }) => {
+    const row = db.series.find((x) => x.id === params.series_id);
+    return row ? HttpResponse.json(seriesOut(row, true)) : problem(404, "Not found", "series not found");
+  })),
+  http.patch(url("/admin/series/:series_id"), authed(async ({ params, request }) => {
+    await latency();
+    const row = db.series.find((x) => x.id === params.series_id);
+    if (!row) return problem(404, "Not found", "series not found");
+    const body = (await request.json()) as { title?: string; title_ar?: string; description?: string; status?: MockSeries["status"] };
+    if (body.title !== undefined && !body.title.trim()) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "title", message: "cannot be empty" }]);
+    if (body.status === "published" && publishedIn(row.reel_ids) < MIN_PUBLISHED_REELS) {
+      return problem(409, "Conflict", "a series needs at least two published reels before it can be published");
+    }
+    if (body.title !== undefined) row.title = body.title.trim();
+    if (body.title_ar !== undefined) row.title_ar = body.title_ar.trim() || null;
+    if (body.description !== undefined) row.description = body.description.trim() || null;
+    if (body.status !== undefined) row.status = body.status;
+    row.updated_at = nowIso();
+    record({ actor: null, action: "series.updated", entity: "series", entity_id: row.id, diff: body as never });
+    persist();
+    return HttpResponse.json(seriesOut(row, true));
+  })),
+  http.delete(url("/admin/series/:series_id"), authed(({ params }) => {
+    const row = db.series.find((x) => x.id === params.series_id);
+    if (!row) return problem(404, "Not found", "series not found");
+    db.series = db.series.filter((x) => x.id !== row.id);
+    record({ actor: null, action: "series.deleted", entity: "series", entity_id: row.id, diff: null });
+    persist();
+    return new HttpResponse(null, { status: 204 });
+  })),
+  http.put(url("/admin/series/:series_id/reels"), authed(async ({ params, request }) => {
+    const row = db.series.find((x) => x.id === params.series_id);
+    if (!row) return problem(404, "Not found", "series not found");
+    const { reel_ids } = (await request.json()) as { reel_ids: string[] };
+    const bad = seriesReelsProblem(reel_ids ?? []);
+    if (bad) return bad;
+    if (row.status === "published" && publishedIn(reel_ids) < MIN_PUBLISHED_REELS) {
+      return problem(409, "Conflict", "a published series needs at least two published reels; unpublish it first");
+    }
+    row.reel_ids = reel_ids;
+    row.updated_at = nowIso();
+    persist();
+    return HttpResponse.json(seriesOut(row, true));
+  })),
+
+  // ---------------------------------------------------------------- topic packs
+  http.get(url("/admin/packs"), authed(() => HttpResponse.json({ items: availablePacks(), next_cursor: null }))),
+  http.post(url("/admin/packs/:pack_id/install"), authed(async ({ params }) => {
+    await latency();
+    const pack = db.packs.find((p) => p.id === params.pack_id);
+    if (!pack || !availablePacks().some((p) => p.id === pack.id)) return problem(404, "Not found", "pack not found");
+    if (db.packInstalls[pack.id]) return problem(409, "Conflict", "this pack is already installed");
+    const installed: Reel[] = [];
+    pack.content.topics.forEach((src) => {
+      const topic: Topic = {
+        id: newId(),
+        slug: `${pack.slug}-${src.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        name: src.name,
+        name_ar: src.name_ar,
+        description: src.description,
+        compliance_tag: null,
+        is_mandatory: false,
+        status: "active",
+        reel_counts: { published: 0, in_review: src.reels.length, draft: 0 },
+        recall_pct: null,
+      };
+      db.topics.push(topic);
+      src.reels.forEach((r) => {
+        installed.push({
+          id: newId(),
+          topic_id: topic.id,
+          source_id: null,
+          generation_job_id: null,
+          kind: "ai_avatar",
+          format: r.format,
+          // Nobody sees a pack reel until this company's L&D and expert approve it.
+          status: "in_review",
+          title: r.title,
+          language: r.language,
+          script: r.script,
+          source_citation: pack.name,
+          presenter: {} as never,
+          video_url: null,
+          thumbnail_url: null,
+          captions_url: null,
+          duration_ms: 36_000,
+          version: 1,
+          compliance_tag: null,
+          consent_confirmed: true,
+          variants: [],
+          question: null,
+          approvals: [],
+          audience: [],
+          recall_pct: null,
+          published_at: null,
+          created_at: nowIso(),
+          updated_at: nowIso(),
+        });
+      });
+    });
+    db.reels.unshift(...installed);
+    pack.content.series.forEach((title) => {
+      db.series.unshift({ id: newId(), title, title_ar: null, description: null, status: "draft", reel_ids: installed.map((r) => r.id), created_at: nowIso(), updated_at: nowIso() });
+    });
+    db.packInstalls[pack.id] = nowIso();
+    pack.installs += 1;
+    record({ actor: null, action: "pack.installed", entity: "pack", entity_id: pack.id, diff: { reels: installed.length } as never });
+    persist();
+    return HttpResponse.json({ pack_id: pack.id, topics: pack.content.topics.length, reels: installed.length, series: pack.content.series.length }, { status: 201 });
+  })),
+  http.get(url("/platform/packs"), authed(() => HttpResponse.json({ items: db.packs.map(packOut), next_cursor: null }))),
+  http.post(url("/platform/packs"), authed(async ({ request }) => {
+    await latency();
+    const body = (await request.json()) as { tenant_id: string; topic_ids: string[]; name: string; slug?: string; name_ar?: string; description?: string; open_to_all?: boolean };
+    const name = (body.name ?? "").trim();
+    if (!name || name.length > 120) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "name", message: "must be 1 to 120 characters" }]);
+    const topicIds = body.topic_ids ?? [];
+    if (topicIds.length < 1 || topicIds.length > 20) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "topic_ids", message: "choose 1 to 20 topics" }]);
+    const slug = body.slug ?? name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (db.packs.some((p) => p.slug === slug)) return problem(409, "Conflict", "a pack with this slug exists");
+    const topics = db.topics.filter((t) => topicIds.includes(t.id));
+    // Recordings of the company's own people stay out of a pack.
+    const snapshot = topics.map((t) => ({
+      name: t.name,
+      name_ar: t.name_ar ?? null,
+      description: t.description ?? null,
+      reels: db.reels
+        .filter((r) => r.topic_id === t.id && r.status === "published" && r.kind !== "podcast_cut" && r.kind !== "sme_recorded")
+        .map((r) => ({ title: r.title, script: r.script ?? "", language: r.language, format: r.format ?? ("lesson" as const) })),
+    }));
+    const reels = snapshot.flatMap((t) => t.reels);
+    const pack: MockPack = {
+      id: newId(),
+      slug,
+      name,
+      name_ar: body.name_ar?.trim() || null,
+      description: body.description?.trim() || null,
+      languages: [...new Set(reels.map((r) => r.language))],
+      topic_count: snapshot.length,
+      reel_count: reels.length,
+      status: "draft",
+      open_to_all: body.open_to_all ?? false,
+      granted_to: [],
+      installs: 0,
+      created_at: nowIso(),
+      updated_at: nowIso(),
+      content: { topics: snapshot, series: [] },
+    };
+    db.packs.unshift(pack);
+    persist();
+    return HttpResponse.json(packOut(pack), { status: 201 });
+  })),
+  http.patch(url("/platform/packs/:pack_id"), authed(async ({ params, request }) => {
+    const pack = db.packs.find((p) => p.id === params.pack_id);
+    if (!pack) return problem(404, "Not found", "pack not found");
+    const body = (await request.json()) as { name?: string; name_ar?: string; description?: string; status?: Pack["status"]; open_to_all?: boolean };
+    if (body.name !== undefined && !body.name.trim()) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "name", message: "cannot be empty" }]);
+    if (body.status !== undefined && !["draft", "published", "retired"].includes(body.status)) {
+      return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "status", message: "must be draft, published or retired" }]);
+    }
+    if (body.name !== undefined) pack.name = body.name.trim();
+    if (body.name_ar !== undefined) pack.name_ar = body.name_ar.trim() || null;
+    if (body.description !== undefined) pack.description = body.description.trim() || null;
+    if (body.status !== undefined) pack.status = body.status;
+    if (body.open_to_all !== undefined) pack.open_to_all = body.open_to_all;
+    pack.updated_at = nowIso();
+    persist();
+    return HttpResponse.json(packOut(pack));
+  })),
+  http.delete(url("/platform/packs/:pack_id"), authed(({ params }) => {
+    const pack = db.packs.find((p) => p.id === params.pack_id);
+    if (!pack) return problem(404, "Not found", "pack not found");
+    if (pack.installs > 0) return problem(409, "Conflict", "a company has installed this pack; retire it instead of deleting it");
+    db.packs = db.packs.filter((p) => p.id !== pack.id);
+    persist();
+    return new HttpResponse(null, { status: 204 });
+  })),
+  http.put(url("/platform/packs/:pack_id/grants"), authed(async ({ params, request }) => {
+    const pack = db.packs.find((p) => p.id === params.pack_id);
+    if (!pack) return problem(404, "Not found", "pack not found");
+    const { tenant_ids } = (await request.json()) as { tenant_ids: string[] };
+    pack.granted_to = [...new Set(tenant_ids ?? [])];
+    pack.updated_at = nowIso();
+    persist();
+    return HttpResponse.json(packOut(pack));
+  })),
+
   // ---------------------------------------------------------------- reports
   http.get(url("/admin/reports/overview"), authed(() => HttpResponse.json(reportOverview))),
   http.get(url("/admin/reports/by-topic"), authed(() => HttpResponse.json(reportsByTopic))),
@@ -630,23 +920,29 @@ export const handlers = [
     return HttpResponse.json(usage(month, db.ai));
   })),
   http.get(url("/platform/me"), authed(() => HttpResponse.json({ operator: true }))),
-  http.get(url("/admin/profiles"), authed(() => HttpResponse.json(profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null)))),
+  http.get(url("/admin/profiles"), authed(() => HttpResponse.json(profilesOverview()))),
   http.put(url("/admin/profiles/settings"), authed(async ({ request }) => {
-    const body = (await request.json()) as { enabled: boolean; employees_informed?: boolean };
+    const body = (await request.json()) as { enabled: boolean; employees_informed?: boolean; decision_styles?: boolean };
     const was = db.profiles?.enabled ?? false;
+    const wasStyles = db.profiles?.decisionStyles ?? false;
     if (body.enabled && !was && !body.employees_informed) {
       return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "employees_informed", message: "confirm that employees have been told before switching profiles on" }]);
     }
-    if (body.enabled !== was) {
-      db.profiles = { enabled: body.enabled, enabledAt: body.enabled ? new Date().toISOString() : null };
-      record({ actor: null, action: "profiles.update", entity: "tenant", entity_id: db.tenant.id, diff: { enabled: [was, body.enabled] } as never });
+    // Decision styles only exist while profiles are on; switching profiles off switches them off too.
+    const styles = body.enabled && (body.decision_styles ?? wasStyles);
+    if (styles && !wasStyles && !body.employees_informed) {
+      return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "employees_informed", message: "confirm that employees have been told before switching decision styles on" }]);
+    }
+    if (body.enabled !== was || styles !== wasStyles) {
+      db.profiles = { enabled: body.enabled, enabledAt: body.enabled ? (was ? (db.profiles?.enabledAt ?? new Date().toISOString()) : new Date().toISOString()) : null, decisionStyles: styles };
+      record({ actor: null, action: "profiles.update", entity: "tenant", entity_id: db.tenant.id, diff: { enabled: [was, body.enabled], decision_styles: [wasStyles, styles] } as never });
       persist();
     }
-    return HttpResponse.json(profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null));
+    return HttpResponse.json(profilesOverview());
   })),
   http.get(url("/admin/profiles/:userId"), authed(({ params }) => {
     if (!(db.profiles?.enabled ?? false)) return problem(403, "Forbidden", "individual learning profiles are switched off for this company");
-    const profile = learnerProfile(String(params.userId));
+    const profile = learnerProfile(String(params.userId), db.profiles?.decisionStyles ?? false);
     if (!profile) return problem(404, "Not found", "no such person");
     record({ actor: null, action: "profile.view", entity: "user", entity_id: String(params.userId), diff: null as never });
     persist();

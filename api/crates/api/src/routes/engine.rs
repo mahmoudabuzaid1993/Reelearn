@@ -256,6 +256,7 @@ async fn my_profile(
         ctx.today,
         &ctx.user,
         chrono::Utc::now(),
+        profiles::Viewer::Person,
     )
     .await?;
     tx.commit().await?;
@@ -299,6 +300,7 @@ async fn profile_detail(
         today,
         &user,
         chrono::Utc::now(),
+        profiles::Viewer::Company,
     )
     .await?;
     // Every look at someone's profile is on the record.
@@ -321,6 +323,8 @@ struct ProfileSettingsBody {
     /// Must be true to switch profiles on: the admin confirms employees have been told.
     #[serde(default)]
     employees_informed: bool,
+    /// Also show admins each person's decision style. Left as it is when absent.
+    decision_styles: Option<bool>,
 }
 
 async fn put_profile_settings(
@@ -331,18 +335,47 @@ async fn put_profile_settings(
     let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
     let t = tenants::get(tx.conn(), auth.tenant_id).await?;
     let mut settings = TenantSettings::from_json(&t.settings);
-    let before = settings.profiles.enabled;
-    if body.enabled && !before && !body.employees_informed {
+    let before = settings.profiles.clone();
+    if body.enabled && !before.enabled && !body.employees_informed {
         return Err(ApiError::field(
             "employees_informed",
             "confirm that employees have been told before switching profiles on",
         ));
     }
-    if body.enabled != before {
+    // Decision styles ride on profiles: off whenever profiles are off, and switching them on
+    // needs its own confirmation that employees were told.
+    let styles = body.enabled && body.decision_styles.unwrap_or(before.decision_styles);
+    if styles && !before.decision_styles && !body.employees_informed {
+        return Err(ApiError::field(
+            "employees_informed",
+            "confirm that employees have been told before sharing decision styles",
+        ));
+    }
+    if body.enabled != before.enabled || styles != before.decision_styles {
+        let now = chrono::Utc::now();
         settings.profiles = reelearn_db::settings::ProfileSettings {
             enabled: body.enabled,
-            enabled_at: body.enabled.then(chrono::Utc::now),
-            enabled_by: body.enabled.then_some(auth.user_id),
+            enabled_at: match (body.enabled, before.enabled) {
+                (true, true) => before.enabled_at,
+                (true, false) => Some(now),
+                _ => None,
+            },
+            enabled_by: match (body.enabled, before.enabled) {
+                (true, true) => before.enabled_by,
+                (true, false) => Some(auth.user_id),
+                _ => None,
+            },
+            decision_styles: styles,
+            decision_styles_at: match (styles, before.decision_styles) {
+                (true, true) => before.decision_styles_at,
+                (true, false) => Some(now),
+                _ => None,
+            },
+            decision_styles_by: match (styles, before.decision_styles) {
+                (true, true) => before.decision_styles_by,
+                (true, false) => Some(auth.user_id),
+                _ => None,
+            },
         };
         tenants::update(
             tx.conn(),
@@ -364,8 +397,8 @@ async fn put_profile_settings(
             "tenant",
             Some(auth.tenant_id),
             Some(serde_json::json!({
-                "before": { "enabled": before },
-                "after": { "enabled": body.enabled, "employees_informed": body.employees_informed }
+                "before": { "enabled": before.enabled, "decision_styles": before.decision_styles },
+                "after": { "enabled": body.enabled, "decision_styles": styles, "employees_informed": body.employees_informed }
             })),
         )
         .await?;

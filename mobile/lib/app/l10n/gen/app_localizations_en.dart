@@ -945,4 +945,170 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get traitRewatcher => 'You watch reels again.';
+
+  @override
+  String get decisionChip => 'Your call';
+
+  @override
+  String get swipeHintDecision => 'Swipe up to make your call';
+
+  @override
+  String get whatHappensNext => 'What happens next';
+
+  @override
+  String get gradeBest => 'That\'s the strongest choice';
+
+  @override
+  String get gradeAcceptable => 'A reasonable choice — there\'s a stronger one';
+
+  @override
+  String get gradePoor => 'There\'s a better way';
+
+  @override
+  String get yourChoiceTag => 'Your choice';
+
+  @override
+  String get strongestChoiceTag => 'Strongest choice';
+
+  @override
+  String get whatPolicySays => 'What policy says';
+
+  @override
+  String get seeItDoneWell => 'See it done well';
+
+  @override
+  String get backToYourChoice => 'Back to your choice';
+
+  @override
+  String get nextReelButton => 'Next reel';
+
+  @override
+  String get colleaguesChoseTitle => 'How colleagues chose';
+
+  @override
+  String colleaguesChoseThis(int pct) {
+    return '$pct% of colleagues chose this';
+  }
+
+  @override
+  String sharePct(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get seriesTitle => 'Series';
+
+  @override
+  String seriesProgress(int done, int total) {
+    return '$done of $total';
+  }
+
+  @override
+  String seriesMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'about $count minutes',
+      one: 'about 1 minute',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get seriesStart => 'Start';
+
+  @override
+  String get seriesContinue => 'Continue';
+
+  @override
+  String get seriesReelsTitle => 'In this series';
+
+  @override
+  String get seriesComplete => 'Series complete';
+
+  @override
+  String get seriesCompleteBody => 'You finished every reel in this series.';
+
+  @override
+  String get seriesPausedTitle => 'That\'s the series for now';
+
+  @override
+  String seriesPausedBody(int done, int total) {
+    return '$done of $total finished. Come back any time for the rest.';
+  }
+
+  @override
+  String get seriesBack => 'Back to the series';
+
+  @override
+  String get reasonSeries => 'Next in your series';
+
+  @override
+  String get decisionStyleTitle => 'How you tend to decide';
+
+  @override
+  String decisionStyleBasedOn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Based on $count decisions',
+      one: 'Based on 1 decision',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get decisionStyleEmpty =>
+      'Make a few more choices in decision reels to see this';
+
+  @override
+  String get decisionStyleVisible => 'Your company\'s admins can see this';
+
+  @override
+  String get decisionStyleHidden => 'Only you can see this';
+
+  @override
+  String get decisionStyleNote =>
+      'This describes the choices you make in training scenarios. It is not a rating.';
+
+  @override
+  String decisionStyleLean(String trait) {
+    return 'Your strongest lean: $trait';
+  }
+
+  @override
+  String get decideByTheBook => 'By the book';
+
+  @override
+  String get decideFlexible => 'Flexible';
+
+  @override
+  String get decideCautious => 'Cautious';
+
+  @override
+  String get decideBold => 'Bold';
+
+  @override
+  String get decideThorough => 'Thorough';
+
+  @override
+  String get decideFast => 'Fast';
+
+  @override
+  String get decideConsults => 'Asks others';
+
+  @override
+  String get decideIndependent => 'Independent';
+
+  @override
+  String get decideDiplomatic => 'Diplomatic';
+
+  @override
+  String get decideDirect => 'Direct';
+
+  @override
+  String get decideCompanyFirst => 'Company first';
+
+  @override
+  String get decideCustomerFirst => 'Customer first';
 }

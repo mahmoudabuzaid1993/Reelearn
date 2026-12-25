@@ -46,6 +46,11 @@ class QuestionStackCard extends StackCard {
   final bool isReview;
   final String? reviewNote;
 
+  /// The question of a decision reel: the card is the decision, and the
+  /// reveal is consequence, then policy. A review without its reel only learns
+  /// this from the answer's outcome.
+  bool get isDecision => item.reel?.isDecision ?? false;
+
   @override
   String get key => 'question:${item.id}';
 }
@@ -97,6 +102,18 @@ class PracticeEndStackCard extends StackCard {
   int? get unitIndex => null;
 }
 
+/// The end of a series run: every reel was offered once. The screen asks the
+/// API whether the series is complete and says so; nothing follows this card.
+class SeriesEndStackCard extends StackCard {
+  const SeriesEndStackCard();
+
+  @override
+  String get key => 'series-end';
+
+  @override
+  int? get unitIndex => null;
+}
+
 /// What the learner picked on a question card and what the API said.
 class StackAnswer {
   const StackAnswer({
@@ -112,6 +129,9 @@ class StackAnswer {
   final bool pendingOffline;
 
   bool get isRemembered => outcome?.isCorrect ?? false;
+
+  /// The API graded this as a choice in a decision reel.
+  bool get isDecision => outcome?.isDecision ?? false;
 
   StackAnswer copyWith({AnswerOutcome? outcome, bool? pendingOffline}) =>
       StackAnswer(

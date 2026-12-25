@@ -335,6 +335,7 @@ async fn cut_moment(
             compliance_tag: topic.compliance_tag.as_deref(),
             consent_confirmed: true,
             created_by: auth.user_id,
+            format: "lesson",
         },
     )
     .await?;
@@ -401,6 +402,7 @@ async fn quote(
         language_count: i32::try_from(body.languages.len()).unwrap_or(1),
         style: body.style,
         needs_extraction,
+        decision: body.format == ReelFormat::Decision,
     });
     Ok(Json(QuoteResponse {
         cost_credits: q.cost_credits,
@@ -496,6 +498,7 @@ async fn create_job(
         language_count: i32::try_from(body.languages.len()).unwrap_or(1),
         style: body.style,
         needs_extraction,
+        decision: body.format == ReelFormat::Decision,
     });
     tenants::spend_credits(tx.conn(), auth.tenant_id, q.cost_credits).await?;
     let params = serde_json::json!({
@@ -506,6 +509,7 @@ async fn create_job(
         "style": body.style,
         "presenter": body.presenter.clone().unwrap_or_else(|| serde_json::json!({ "name": "Reelearn presenter", "kind": "ai" })),
         "brief": body.brief,
+        "format": body.format,
         "quote": q,
     });
     let job = studio::create_job(

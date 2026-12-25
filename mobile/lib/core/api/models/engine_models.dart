@@ -118,8 +118,10 @@ class PracticeBudget {
   final int? breakEveryS;
 }
 
-/// One ranked item of a practice batch. Reasons: shared, mandatory, followed,
-/// interest, popular, new, explore, assigned, catalog, review.
+/// One ranked item of a practice batch. Reasons: shared, series, mandatory,
+/// followed, interest, similar, trending, popular, new, explore, assigned,
+/// catalog, review. Kept as text so a reason this build does not know still
+/// parses and gets the plain "From topic" line.
 class NextItem {
   const NextItem({
     required this.id,
@@ -352,6 +354,67 @@ class ProfileMastery {
   final String level;
 }
 
+/// One two-pole line of a decision style, e.g. by the book ... flexible.
+class DecisionAxis {
+  const DecisionAxis({
+    required this.axis,
+    required this.low,
+    required this.high,
+    required this.position,
+    this.lean = 'balanced',
+    this.choices = 0,
+  });
+
+  factory DecisionAxis.fromJson(Json j) => DecisionAxis(
+        axis: asString(j, 'axis'),
+        low: asString(j, 'low'),
+        high: asString(j, 'high'),
+        position: asInt(j, 'position', fallback: 50).clamp(0, 100),
+        lean: asString(j, 'lean', fallback: 'balanced'),
+        choices: asInt(j, 'choices'),
+      );
+
+  /// rules, risk, pace, autonomy, voice or focus.
+  final String axis;
+
+  /// Trait names of the two poles, e.g. `by_the_book` and `flexible`.
+  final String low;
+  final String high;
+
+  /// 0 is fully the low pole, 100 fully the high pole.
+  final int position;
+
+  /// `low`, `high` or `balanced`.
+  final String lean;
+  final int choices;
+}
+
+/// How a person tends to choose in decision reels. A description of choices
+/// made in training scenarios, never a rating.
+class DecisionStyle {
+  const DecisionStyle({
+    required this.decisions,
+    required this.axes,
+    this.style,
+  });
+
+  factory DecisionStyle.fromJson(Json j) => DecisionStyle(
+        decisions: asInt(j, 'decisions'),
+        style: asStringOrNull(j, 'style'),
+        axes: asJsonList(j, 'axes')
+            .map(DecisionAxis.fromJson)
+            .where((a) => a.low.isNotEmpty && a.high.isNotEmpty)
+            .toList(growable: false),
+      );
+
+  /// Decision reels answered (first attempts).
+  final int decisions;
+
+  /// The strongest lean as a trait name, once there are enough decisions.
+  final String? style;
+  final List<DecisionAxis> axes;
+}
+
 /// The person's own learning profile: exactly what their company's admins can
 /// open when the company has switched profiles on.
 class LearnerProfile {
@@ -368,6 +431,8 @@ class LearnerProfile {
     this.preferredStyle,
     this.daypart,
     this.bestHour,
+    this.decisionStyle,
+    this.decisionStyleVisibleToCompany = false,
   });
 
   factory LearnerProfile.fromJson(Json j) {
@@ -399,6 +464,11 @@ class LearnerProfile {
       preferredStyle: asStringOrNull(style, 'preferred'),
       daypart: asStringOrNull(rhythm, 'daypart'),
       bestHour: hour is num ? hour.toInt() : null,
+      decisionStyle: asJsonOrNull(j, 'decision_style') == null
+          ? null
+          : DecisionStyle.fromJson(asJsonOrNull(j, 'decision_style')!),
+      decisionStyleVisibleToCompany:
+          asBool(j, 'decision_style_visible_to_company'),
     );
   }
 
@@ -414,6 +484,13 @@ class LearnerProfile {
   final String? preferredStyle;
   final String? daypart;
   final int? bestHour;
+
+  /// Null until the person has made enough choices in decision reels, and for
+  /// anyone who switched personalisation off.
+  final DecisionStyle? decisionStyle;
+
+  /// Whether the company's admins can open the decision style.
+  final bool decisionStyleVisibleToCompany;
 
   /// Whether there is enough activity to describe anything yet.
   bool get hasEvidence => personalized && confidence != 'none';

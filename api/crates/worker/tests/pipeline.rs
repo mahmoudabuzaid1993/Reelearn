@@ -396,3 +396,116 @@ async fn hrdf_export_builds_a_csv(pool: PgPool) {
         .map(|u| u.contains(".csv"))
         .unwrap_or(false));
 }
+
+/// A decision job: each reel is a scene with a decision (consequence, grade and traits per
+/// option, the policy line) and a second clip for the outcome; translations keep the grades.
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn a_decision_job_writes_the_decision_and_renders_the_outcome(pool: PgPool) {
+    let h = harness(pool.clone()).await;
+    let noura = login(&h, "+966500000001").await;
+    let (_, topics) = call(&h, Method::GET, "/admin/topics", Some(&noura), None).await;
+    let topic_id = topics[0]["id"].as_str().expect("topic").to_string();
+    let (s, source) = call(&h, Method::POST, "/admin/sources", Some(&noura), Some(json!({ "kind": "topic_prompt", "title": "Refunds without a receipt", "prompt": "How to handle a refund when the customer has no receipt: check the card, call a supervisor, a refund is not a loss.", "language": "en" }))).await;
+    assert_eq!(s, StatusCode::CREATED, "{source}");
+    let source_id = source["id"].as_str().expect("source").to_string();
+    drain_all(&h).await;
+
+    let req = json!({ "source_id": source_id, "topic_id": topic_id, "languages": ["en", "ar"], "reel_count": 2, "style": "ai_avatar", "presenter": { "name": "Maha" }, "format": "decision" });
+    let (s, job) = call(
+        &h,
+        Method::POST,
+        "/admin/generation-jobs",
+        Some(&noura),
+        Some(req),
+    )
+    .await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{job}");
+    let job_id = job["id"].as_str().expect("job").to_string();
+    drain_all(&h).await;
+    let (_, job) = call(
+        &h,
+        Method::GET,
+        &format!("/admin/generation-jobs/{job_id}"),
+        Some(&noura),
+        None,
+    )
+    .await;
+    assert_eq!(
+        job["status"],
+        "done",
+        "{job}; queue: {}",
+        queue_dump(&h).await
+    );
+
+    let (s, board) = call(
+        &h,
+        Method::GET,
+        &format!("/admin/generation-jobs/{job_id}/storyboard"),
+        Some(&noura),
+        None,
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let reels = board.as_array().expect("reels");
+    assert_eq!(reels.len(), 2);
+    for r in reels {
+        assert_eq!(r["format"], "decision", "{r}");
+        assert_eq!(r["status"], "draft", "decision reels wait for review too");
+        assert!(
+            !r["script"].as_str().expect("script").contains("That's it"),
+            "the scene stops before the answer: {r}"
+        );
+        let opts = r["question"]["options"].as_array().expect("options");
+        assert_eq!(opts.len(), 3);
+        assert!(
+            opts.iter()
+                .all(|o| o["consequence"].as_str().is_some_and(|c| c.len() > 10)),
+            "{r}"
+        );
+        let best: Vec<_> = opts.iter().filter(|o| o["grade"] == "best").collect();
+        assert_eq!(best.len(), 1, "one best option: {r}");
+        assert_eq!(best[0]["key"], r["question"]["correct_key"]);
+        assert!(opts
+            .iter()
+            .any(|o| o["traits"].as_array().is_some_and(|t| !t.is_empty())));
+        assert!(
+            r["question"]["explanation"]
+                .as_str()
+                .expect("policy")
+                .contains("policy"),
+            "{r}"
+        );
+        assert!(
+            r["outcome_script"].as_str().is_some_and(|s| s.len() > 20),
+            "{r}"
+        );
+        assert!(r["video_url"].is_string(), "the scene was rendered: {r}");
+        assert!(
+            r["outcome_video_url"].is_string(),
+            "the outcome clip was rendered: {r}"
+        );
+        assert_ne!(r["outcome_video_url"], r["video_url"]);
+        assert!(r["outcome_duration_ms"].as_i64().unwrap_or(0) > 0);
+
+        // The Arabic question is a decision too: its own words, the master's grades and traits.
+        let (ar,): (Value,) = sqlx::query_as(
+            "SELECT options FROM questions WHERE reel_id = $1::uuid AND language = 'ar'",
+        )
+        .bind(r["id"].as_str().expect("id"))
+        .fetch_one(&pool)
+        .await
+        .expect("arabic question");
+        let ar = ar.as_array().expect("options").clone();
+        assert_eq!(ar.len(), 3);
+        for (a, e) in ar.iter().zip(opts) {
+            assert_eq!(a["key"], e["key"]);
+            assert_eq!(a["grade"], e["grade"], "grades are not language");
+            assert_eq!(a["traits"], e["traits"]);
+            assert_ne!(
+                a["consequence"], e["consequence"],
+                "the consequence is translated"
+            );
+            assert!(a["consequence"].as_str().is_some_and(|c| !c.is_empty()));
+        }
+    }
+}

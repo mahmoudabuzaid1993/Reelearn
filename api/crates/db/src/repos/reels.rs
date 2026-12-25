@@ -35,6 +35,12 @@ pub struct ReelRow {
     /// TypeSafe Jev's check of the draft (advisory), and the score derived from it.
     pub ai_review: Option<serde_json::Value>,
     pub quality_score: Option<i16>,
+    /// `lesson` or `decision` (`reelearn_domain::decision::ReelFormat`).
+    pub format: String,
+    /// Decision reels: the script and clip of the right way, shown after the choice.
+    pub outcome_script: Option<String>,
+    pub outcome_video_key: Option<String>,
+    pub outcome_duration_ms: Option<i32>,
 }
 
 impl ReelRow {
@@ -46,7 +52,7 @@ impl ReelRow {
     }
 }
 
-const COLS: &str = "r.id, r.tenant_id, r.topic_id, r.source_id, r.generation_job_id, r.kind, r.status, r.title, r.language, r.script, r.source_citation, r.presenter, r.video_key, r.thumbnail_key, r.captions_key, r.duration_ms, r.version, r.compliance_tag, r.consent_confirmed, r.created_by, r.published_at, r.archived_at, r.created_at, r.updated_at, r.ai_review, r.quality_score";
+const COLS: &str = "r.id, r.tenant_id, r.topic_id, r.source_id, r.generation_job_id, r.kind, r.status, r.title, r.language, r.script, r.source_citation, r.presenter, r.video_key, r.thumbnail_key, r.captions_key, r.duration_ms, r.version, r.compliance_tag, r.consent_confirmed, r.created_by, r.published_at, r.archived_at, r.created_at, r.updated_at, r.ai_review, r.quality_score, r.format, r.outcome_script, r.outcome_video_key, r.outcome_duration_ms";
 
 pub async fn get(conn: &mut PgConnection, id: Uuid) -> Result<ReelRow, DbError> {
     find(conn, id).await?.ok_or(DbError::NotFound("reel"))
@@ -158,6 +164,8 @@ pub struct NewReel<'a> {
     pub compliance_tag: Option<&'a str>,
     pub consent_confirmed: bool,
     pub created_by: Uuid,
+    /// `lesson` or `decision`.
+    pub format: &'a str,
 }
 
 pub async fn create(
@@ -166,8 +174,8 @@ pub async fn create(
     r: NewReel<'_>,
 ) -> Result<ReelRow, DbError> {
     let id: Uuid = sqlx::query_scalar(
-        "INSERT INTO reels (tenant_id, topic_id, source_id, generation_job_id, kind, status, title, language, script, source_citation, presenter, video_key, captions_key, thumbnail_key, duration_ms, compliance_tag, consent_confirmed, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id",
+        "INSERT INTO reels (tenant_id, topic_id, source_id, generation_job_id, kind, status, title, language, script, source_citation, presenter, video_key, captions_key, thumbnail_key, duration_ms, compliance_tag, consent_confirmed, created_by, format)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id",
     )
     .bind(tenant_id)
     .bind(r.topic_id)
@@ -187,6 +195,7 @@ pub async fn create(
     .bind(r.compliance_tag)
     .bind(r.consent_confirmed)
     .bind(r.created_by)
+    .bind(r.format)
     .fetch_one(&mut *conn)
     .await?;
     get(conn, id).await
@@ -204,6 +213,10 @@ pub struct ReelUpdate {
     pub captions_key: Option<String>,
     pub duration_ms: Option<i32>,
     pub consent_confirmed: Option<bool>,
+    pub format: Option<String>,
+    pub outcome_script: Option<String>,
+    pub outcome_video_key: Option<String>,
+    pub outcome_duration_ms: Option<i32>,
 }
 
 pub async fn update(conn: &mut PgConnection, id: Uuid, p: ReelUpdate) -> Result<ReelRow, DbError> {
@@ -211,7 +224,9 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, p: ReelUpdate) -> Result<
         "UPDATE reels SET title = coalesce($2, title), script = coalesce($3, script), source_citation = coalesce($4, source_citation),
          presenter = coalesce($5, presenter), compliance_tag = coalesce($6, compliance_tag), video_key = coalesce($7, video_key),
          thumbnail_key = coalesce($8, thumbnail_key), captions_key = coalesce($9, captions_key), duration_ms = coalesce($10, duration_ms),
-         consent_confirmed = coalesce($11, consent_confirmed)
+         consent_confirmed = coalesce($11, consent_confirmed), format = coalesce($12, format),
+         outcome_script = coalesce($13, outcome_script), outcome_video_key = coalesce($14, outcome_video_key),
+         outcome_duration_ms = coalesce($15, outcome_duration_ms)
          WHERE id = $1",
     )
     .bind(id)
@@ -225,6 +240,10 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, p: ReelUpdate) -> Result<
     .bind(p.captions_key)
     .bind(p.duration_ms)
     .bind(p.consent_confirmed)
+    .bind(p.format)
+    .bind(p.outcome_script)
+    .bind(p.outcome_video_key)
+    .bind(p.outcome_duration_ms)
     .execute(&mut *conn)
     .await?;
     get(conn, id).await
@@ -591,6 +610,7 @@ pub struct LibraryRow {
     pub presenter: serde_json::Value,
     pub duration_ms: Option<i32>,
     pub language: String,
+    pub format: String,
     pub thumbnail_key: Option<String>,
     pub saved: bool,
     pub seen: bool,
@@ -607,7 +627,7 @@ pub async fn library(
     limit: i64,
 ) -> Result<Vec<LibraryRow>, DbError> {
     let mut qb: QueryBuilder<sqlx::Postgres> = QueryBuilder::new(
-        "SELECT r.id, r.title, t.name AS topic_name, r.presenter, r.duration_ms, r.language, r.thumbnail_key,
+        "SELECT r.id, r.title, t.name AS topic_name, r.presenter, r.duration_ms, r.language, r.format, r.thumbnail_key,
                 EXISTS (SELECT 1 FROM saved_reels s WHERE s.user_id = ",
     );
     qb.push_bind(user_id);
@@ -713,5 +733,52 @@ pub async fn set_features(
         .bind(difficulty)
         .execute(conn)
         .await?;
+    Ok(())
+}
+
+/// Published reels of a topic, oldest first (the order a topic pack keeps).
+pub async fn published_in_topic(
+    conn: &mut PgConnection,
+    topic_id: Uuid,
+) -> Result<Vec<ReelRow>, DbError> {
+    Ok(sqlx::query_as::<_, ReelRow>(&format!(
+        "SELECT {COLS} FROM reels r WHERE r.topic_id = $1 AND r.status = 'published' ORDER BY r.published_at, r.id"
+    ))
+    .bind(topic_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// The engine's features of a reel: subject tags and difficulty.
+pub async fn features(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<(Vec<String>, Option<i16>), DbError> {
+    Ok(sqlx::query_as::<_, (Vec<String>, Option<i16>)>(
+        "SELECT tags, difficulty FROM reels WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Which of these reels exist in this company.
+pub async fn existing_ids(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Uuid>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM reels WHERE id = ANY($1)")
+            .bind(ids)
+            .fetch_all(conn)
+            .await?,
+    )
+}
+
+/// The outcome script changed: the rendered outcome clip no longer matches it.
+pub async fn clear_outcome_video(conn: &mut PgConnection, id: Uuid) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE reels SET outcome_video_key = NULL, outcome_duration_ms = NULL WHERE id = $1",
+    )
+    .bind(id)
+    .execute(conn)
+    .await?;
     Ok(())
 }

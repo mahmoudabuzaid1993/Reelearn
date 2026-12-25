@@ -169,6 +169,7 @@ async fn library(
                 .map(|s| s.to_string()),
             duration_ms: r.duration_ms.unwrap_or(30_000),
             language: r.language,
+            format: reelearn_domain::decision::ReelFormat::parse(&r.format).unwrap_or_default(),
             thumbnail_url: crate::services::media::signed_url(&state, r.thumbnail_key.as_deref())
                 .await,
             saved: r.saved,

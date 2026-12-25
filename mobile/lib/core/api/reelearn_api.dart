@@ -129,6 +129,10 @@ abstract class ReelearnApi {
   Future<void> requestReel(String text);
   Future<ReelPlayable> getReel(String reelId, {String? lang});
 
+  // series
+  Future<List<MySeries>> getSeries();
+  Future<MySeries> getSeriesDetail(String seriesId);
+
   // learning engine
   Future<NextBatch> getNext({String? sessionId, int? limit});
   Future<void> postEvents(

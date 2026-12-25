@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'dio_client.dart';
-import 'models/json.dart' show asInt;
+import 'models/json.dart' show asInt, asJsonList;
 import 'models/models.dart';
 import 'reelearn_api.dart';
 
@@ -196,6 +196,24 @@ class HttpApi implements ReelearnApi {
         );
         return ReelPlayable.fromJson(_json(res));
       });
+
+  // ---------------------------------------------------------------- series
+
+  @override
+  Future<List<MySeries>> getSeries() => _call(() async {
+        final res = await _dio.get<dynamic>('/me/series');
+        return asJsonList(_json(res), 'items')
+            .map(MySeries.fromJson)
+            .where((s) => s.id.isNotEmpty)
+            .toList(growable: false);
+      });
+
+  @override
+  Future<MySeries> getSeriesDetail(String seriesId) => _call(
+        () async => MySeries.fromJson(
+          _json(await _dio.get<dynamic>('/me/series/$seriesId')),
+        ),
+      );
 
   // ---------------------------------------------------------------- engine
 

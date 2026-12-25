@@ -31,6 +31,7 @@ pub fn routes(state: AppState) -> Router<AppState> {
         .route("/platform/tenants", get(tenants))
         .route("/platform/tenants/{tenant_id}/ai-plan", put(set_plan))
         .route("/platform/usage.csv", get(usage_csv))
+        .merge(crate::routes::packs::platform_routes())
         .route_layer(middleware::from_fn_with_state(state, require_operator));
     Router::new().route("/platform/me", get(me)).merge(operator)
 }

@@ -42,6 +42,79 @@ void main() {
     expect(ar.newReelsCount(2), 'مقطعان جديدان');
   });
 
+  test('decisions, series and decision style exist in all three languages',
+      () async {
+    final en = await AppLocalizations.delegate.load(const Locale('en'));
+    List<String> strings(AppLocalizations l) => [
+          l.decisionChip,
+          l.swipeHintDecision,
+          l.whatHappensNext,
+          l.gradeBest,
+          l.gradeAcceptable,
+          l.gradePoor,
+          l.yourChoiceTag,
+          l.strongestChoiceTag,
+          l.whatPolicySays,
+          l.seeItDoneWell,
+          l.backToYourChoice,
+          l.nextReelButton,
+          l.colleaguesChoseTitle,
+          l.colleaguesChoseThis(62),
+          l.seriesTitle,
+          l.seriesProgress(3, 7),
+          l.seriesMinutes(4),
+          l.seriesStart,
+          l.seriesContinue,
+          l.seriesReelsTitle,
+          l.seriesComplete,
+          l.seriesCompleteBody,
+          l.seriesPausedTitle,
+          l.seriesPausedBody(3, 7),
+          l.seriesBack,
+          l.reasonSeries,
+          l.decisionStyleTitle,
+          l.decisionStyleBasedOn(14),
+          l.decisionStyleEmpty,
+          l.decisionStyleVisible,
+          l.decisionStyleHidden,
+          l.decisionStyleNote,
+          l.decisionStyleLean(l.decideCautious),
+          l.decideByTheBook,
+          l.decideFlexible,
+          l.decideCautious,
+          l.decideBold,
+          l.decideThorough,
+          l.decideFast,
+          l.decideConsults,
+          l.decideIndependent,
+          l.decideDiplomatic,
+          l.decideDirect,
+          l.decideCompanyFirst,
+          l.decideCustomerFirst,
+        ];
+    final english = strings(en);
+    for (final s in english) {
+      for (final banned in ['scroll', 'feed', 'binge', 'addictive']) {
+        expect(s.toLowerCase(), isNot(contains(banned)), reason: s);
+      }
+    }
+    for (final code in ['ar', 'ur']) {
+      final translated =
+          strings(await AppLocalizations.delegate.load(Locale(code)));
+      for (final (i, s) in translated.indexed) {
+        expect(s, isNotEmpty);
+        // Translated, not the English text falling through.
+        expect(s, isNot(english[i]), reason: '$code: ${english[i]}');
+      }
+    }
+    expect(en.colleaguesChoseThis(62), '62% of colleagues chose this');
+    expect(en.seriesProgress(3, 7), '3 of 7');
+    expect(en.reasonSeries, 'Next in your series');
+    final ar = await AppLocalizations.delegate.load(const Locale('ar'));
+    expect(ar.seriesProgress(3, 7), '3 من 7');
+    expect(ar.decisionStyleBasedOn(2), 'بناءً على قرارين');
+  });
+
   testWidgets('an Arabic app renders right-to-left', (tester) async {
     late BuildContext captured;
     await tester.pumpWidget(

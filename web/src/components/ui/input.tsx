@@ -44,9 +44,11 @@ export interface SwitchProps {
   description?: React.ReactNode;
   disabled?: boolean;
   name?: string;
+  /** The accessible name when the visible label alone does not say what is switched. */
+  ariaLabel?: string;
 }
 
-export function Switch({ checked, onChange, label, description, disabled, name }: SwitchProps) {
+export function Switch({ checked, onChange, label, description, disabled, name, ariaLabel }: SwitchProps) {
   return (
     <div className="flex items-start justify-between gap-4">
       <span className="flex flex-col text-sm">
@@ -57,7 +59,7 @@ export function Switch({ checked, onChange, label, description, disabled, name }
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-label={typeof label === "string" ? label : undefined}
+        aria-label={ariaLabel ?? (typeof label === "string" ? label : undefined)}
         name={name}
         disabled={disabled}
         onClick={() => onChange(!checked)}

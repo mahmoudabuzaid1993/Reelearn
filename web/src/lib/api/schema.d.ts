@@ -1076,6 +1076,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Published series the person can follow, each with how far they are */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Series (only those with at least two reels the person may play) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["MySeries"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One series with its reels in order and which are done; play a reel with GET /reels/{reel_id} */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    series_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MySeries"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/shares": {
         parameters: {
             query?: never;
@@ -2849,6 +2927,305 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Series, ordered sets of reels such as "First week in the store" */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Series */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Series"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a draft series */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                        title_ar?: string;
+                        description?: string;
+                        reel_ids?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Series with its reels */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Series"];
+                    };
+                };
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/series/{series_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                series_id: string;
+            };
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    series_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Series with its reels */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Series"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Delete a series (its reels stay) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    series_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename, describe, publish or archive a series (publishing needs two published reels) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    series_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title?: string;
+                        /** @description An empty string clears it */
+                        title_ar?: string;
+                        /** @description An empty string clears it */
+                        description?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "published" | "archived";
+                    };
+                };
+            };
+            responses: {
+                /** @description Series with its reels */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Series"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/admin/series/{series_id}/reels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the reels of a series, in order */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    series_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reel_ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Series with its reels */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Series"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ready-made topic packs this company may install, and which it already has */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Packs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["AvailablePack"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/packs/{pack_id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy a pack in. Its reels arrive in review, so the company's L&D and expert approve each before anyone sees it */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pack_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What was added */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            pack_id: string;
+                            topics: number;
+                            reels: number;
+                            series: number;
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/reports/overview": {
         parameters: {
             query?: never;
@@ -3572,6 +3949,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/platform/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every topic pack, who may install it and how many companies have */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Packs */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["Pack"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        /** Snapshot published topics of one company into a draft pack (recordings of that company's own people are left out) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description The company whose topics become the pack
+                         */
+                        tenant_id: string;
+                        topic_ids: string[];
+                        name: string;
+                        slug?: string;
+                        name_ar?: string;
+                        description?: string;
+                        open_to_all?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Pack */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Pack"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/packs/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a pack no company has installed */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pack_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Rename, publish or retire a pack, or open it to every company */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pack_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        name_ar?: string;
+                        description?: string;
+                        /** @enum {string} */
+                        status?: "draft" | "published" | "retired";
+                        open_to_all?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Pack */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Pack"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+            };
+        };
+        trace?: never;
+    };
+    "/platform/packs/{pack_id}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set which companies may install a pack that is not open to all */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pack_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        tenant_ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Pack */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Pack"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platform/usage.csv": {
         parameters: {
             query?: never;
@@ -3716,7 +4295,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Switch individual learning profiles on or off (switching on needs employees_informed) */
+        /** Switch individual learning profiles, and decision styles within them, on or off (switching either on needs employees_informed) */
         put: {
             parameters: {
                 query?: never;
@@ -3728,8 +4307,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         enabled: boolean;
-                        /** @description Must be true to switch profiles on */
+                        /** @description Must be true to switch profiles or decision styles on */
                         employees_informed?: boolean;
+                        /** @description Also show admins each person's decision style. Only with profiles on; unchanged when absent */
+                        decision_styles?: boolean;
                     };
                 };
             };
@@ -4036,6 +4617,128 @@ export interface components {
                 lift: number;
             }[];
         };
+        /**
+         * @description decision: the scene stops at a hard moment, the person chooses, then sees the consequence and what policy says
+         * @enum {string}
+         */
+        ReelFormat: "lesson" | "decision";
+        /** @enum {string} */
+        DecisionGrade: "best" | "acceptable" | "poor";
+        /**
+         * @description How an option decides, never whether it is right
+         * @enum {string}
+         */
+        DecisionTrait: "by_the_book" | "flexible" | "cautious" | "bold" | "thorough" | "fast" | "consults" | "independent" | "diplomatic" | "direct" | "company_first" | "customer_first";
+        ChoiceShare: {
+            key: string;
+            pct: number;
+        };
+        /** @description How a person tends to choose in decision reels. Present once they have made enough decisions. A description, not a rating, and not for HR decisions. */
+        DecisionStyle: {
+            /** @description Decision reels answered (first attempts) */
+            decisions: number;
+            /** @description The strongest lean, once there are enough decisions */
+            style?: components["schemas"]["DecisionTrait"] | null;
+            axes: {
+                /** @enum {string} */
+                axis: "rules" | "risk" | "pace" | "autonomy" | "voice" | "focus";
+                low: components["schemas"]["DecisionTrait"];
+                high: components["schemas"]["DecisionTrait"];
+                /** @description 0 is fully the low pole, 100 fully the high pole */
+                position: number;
+                /** @enum {string} */
+                lean: "low" | "high" | "balanced";
+                choices: number;
+            }[];
+        };
+        Series: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            title_ar?: string | null;
+            description?: string | null;
+            /** @enum {string} */
+            status: "draft" | "published" | "archived";
+            reel_count: number;
+            /** @description Learners see only the published reels of a series */
+            published_count: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description Present on the detail responses, in order */
+            reels?: {
+                /** Format: uuid */
+                reel_id: string;
+                position: number;
+                title: string;
+                status: components["schemas"]["ReelStatus"];
+                format: components["schemas"]["ReelFormat"];
+                duration_ms?: number | null;
+                thumbnail_url?: string | null;
+                topic_name: string;
+            }[];
+        };
+        MySeries: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            title_ar?: string | null;
+            description?: string | null;
+            total: number;
+            done: number;
+            /**
+             * Format: uuid
+             * @description The first reel not finished yet; null once the series is complete
+             */
+            next_reel_id?: string | null;
+            cover_url?: string | null;
+            minutes: number;
+            /** @description Present on the detail response, in order */
+            reels?: {
+                /** Format: uuid */
+                reel_id: string;
+                position: number;
+                title: string;
+                format: components["schemas"]["ReelFormat"];
+                duration_ms: number;
+                thumbnail_url?: string | null;
+                done: boolean;
+            }[];
+        };
+        Pack: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_ar?: string | null;
+            description?: string | null;
+            languages: string[];
+            topic_count: number;
+            reel_count: number;
+            /** @enum {string} */
+            status: "draft" | "published" | "retired";
+            open_to_all: boolean;
+            granted_to: string[];
+            installs: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AvailablePack: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            name_ar?: string | null;
+            description?: string | null;
+            languages: string[];
+            topic_count: number;
+            reel_count: number;
+            /** Format: date-time */
+            installed_at?: string | null;
+        };
         /** @description Aggregates and bands only. No individual answers, no timeline. Not a performance rating. */
         LearnerProfile: {
             person: {
@@ -4107,11 +4810,16 @@ export interface components {
                 topic: string;
                 reason: string;
             }[];
+            /** @description The person always sees their own. Admins see it only when the company's decision-style switch is on. Null for anyone who switched personalisation off */
+            decision_style?: components["schemas"]["DecisionStyle"] | null;
+            decision_style_visible_to_company: boolean;
         };
         ProfileOverview: {
             enabled: boolean;
             /** Format: date-time */
             enabled_at?: string | null;
+            /** @description Whether profiles include each person's decision style */
+            decision_styles?: boolean;
             learners: number;
             levels: {
                 level: components["schemas"]["EngagementLevel"];
@@ -4154,7 +4862,7 @@ export interface components {
              */
             kind: "reel" | "question_only";
             /** @enum {string} */
-            reason: "shared" | "mandatory" | "followed" | "interest" | "similar" | "trending" | "popular" | "new" | "explore" | "assigned" | "catalog" | "review";
+            reason: "shared" | "series" | "mandatory" | "followed" | "interest" | "similar" | "trending" | "popular" | "new" | "explore" | "assigned" | "catalog" | "review";
             /** @description Topic name, colleague's first name or cohort */
             reason_detail?: string | null;
             reel?: components["schemas"]["ReelPlayable"] | null;
@@ -4598,6 +5306,7 @@ export interface components {
             reviewer_id?: string;
             /** @description Optional steer for Claude: tone, must-include points */
             brief?: string;
+            format?: components["schemas"]["ReelFormat"];
         };
         GenerationJob: {
             /** Format: uuid */
@@ -4638,9 +5347,14 @@ export interface components {
             options: {
                 key: string;
                 text: string;
+                /** @description Decision reels, admin responses only: what happens next when this is chosen */
+                consequence?: string;
+                grade?: components["schemas"]["DecisionGrade"];
+                traits?: components["schemas"]["DecisionTrait"][];
             }[];
-            /** @description Present only in admin responses, never in learner payloads */
+            /** @description Present only in admin responses, never in learner payloads. For a decision reel, the best option */
             correct_key?: string;
+            /** @description For a decision reel: what the company's policy says */
             explanation?: string | null;
         };
         Reel: {
@@ -4656,7 +5370,12 @@ export interface components {
             status: components["schemas"]["ReelStatus"];
             title: string;
             language: string;
+            format?: components["schemas"]["ReelFormat"];
             script?: string | null;
+            /** @description Decision reels: the script of the clip shown after the choice */
+            outcome_script?: string | null;
+            outcome_video_url?: string | null;
+            outcome_duration_ms?: number | null;
             source_citation?: string | null;
             presenter?: Record<string, never>;
             video_url?: string | null;
@@ -4704,6 +5423,7 @@ export interface components {
             status: components["schemas"]["ReelStatus"];
             title: string;
             language: string;
+            format?: components["schemas"]["ReelFormat"];
             languages?: string[];
             duration_ms?: number | null;
             thumbnail_url?: string | null;
@@ -4850,14 +5570,21 @@ export interface components {
         ReelPatch: {
             title?: string;
             script?: string;
+            format?: components["schemas"]["ReelFormat"];
+            /** @description Changing it drops the rendered outcome clip; regenerate the visual to render it again */
+            outcome_script?: string;
             source_citation?: string;
             presenter?: Record<string, never>;
             compliance_tag?: string;
+            /** @description For a decision reel every option needs a consequence; the correct option is graded best and the others default to poor */
             question?: {
                 prompt?: string;
                 options?: {
                     key?: string;
                     text?: string;
+                    consequence?: string;
+                    grade?: components["schemas"]["DecisionGrade"];
+                    traits?: components["schemas"]["DecisionTrait"][];
                 }[];
                 correct_key?: string;
                 explanation?: string;
@@ -4871,6 +5598,7 @@ export interface components {
             presenter_name?: string | null;
             duration_ms: number;
             language: string;
+            format?: components["schemas"]["ReelFormat"];
             thumbnail_url?: string | null;
             saved: boolean;
             seen?: boolean;
@@ -4882,6 +5610,7 @@ export interface components {
             topic_name: string;
             presenter_name?: string | null;
             language: string;
+            format?: components["schemas"]["ReelFormat"];
             duration_ms: number;
             /** @description Signed URL, valid 60 minutes */
             video_url: string;
@@ -4942,6 +5671,15 @@ export interface components {
             /** @enum {string} */
             plan_status: "open" | "done";
             stats?: components["schemas"]["UserStats"];
+            /** @description Decision reels: how the chosen option rates */
+            grade?: components["schemas"]["DecisionGrade"] | null;
+            /** @description Decision reels: what happens next after the chosen option */
+            consequence?: string | null;
+            /** @description Decision reels: the clip showing the best option done well, when one was rendered */
+            outcome_video_url?: string | null;
+            outcome_duration_ms?: number | null;
+            /** @description What share of colleagues chose each option on their first try. Null until ten people have answered, or when the company switched social signals off */
+            choice_shares?: components["schemas"]["ChoiceShare"][] | null;
         };
         UserStats: {
             streak_current: number;

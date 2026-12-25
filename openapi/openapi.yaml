@@ -461,6 +461,24 @@ paths:
       summary: The person's own learning profile, exactly what their company's admins can open when profiles are on
       responses:
         "200": { description: Profile, content: { application/json: { schema: { $ref: "#/components/schemas/LearnerProfile" } } } }
+  /me/series:
+    get:
+      tags: [learn]
+      summary: Published series the person can follow, each with how far they are
+      responses:
+        "200":
+          description: Series (only those with at least two reels the person may play)
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/MySeries" } }, next_cursor: { type: [string, "null"] } } }
+  /me/series/{series_id}:
+    get:
+      tags: [learn]
+      summary: One series with its reels in order and which are done; play a reel with GET /reels/{reel_id}
+      parameters: [ { name: series_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: Series, content: { application/json: { schema: { $ref: "#/components/schemas/MySeries" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /me/shares:
     post:
       tags: [engine]
@@ -1080,6 +1098,104 @@ paths:
         "200": { description: Reel, content: { application/json: { schema: { $ref: "#/components/schemas/Reel" } } } }
 
   # ------------------------------------------------------------------ reports
+  /admin/series:
+    get:
+      tags: [reels]
+      summary: Series, ordered sets of reels such as "First week in the store"
+      responses:
+        "200":
+          description: Series
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Series" } }, next_cursor: { type: [string, "null"] } } }
+    post:
+      tags: [reels]
+      summary: Create a draft series
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 120 }
+                title_ar: { type: string }
+                description: { type: string }
+                reel_ids: { type: array, maxItems: 30, items: { type: string, format: uuid } }
+      responses:
+        "201": { description: Series with its reels, content: { application/json: { schema: { $ref: "#/components/schemas/Series" } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /admin/series/{series_id}:
+    parameters: [ { name: series_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    get:
+      tags: [reels]
+      responses:
+        "200": { description: Series with its reels, content: { application/json: { schema: { $ref: "#/components/schemas/Series" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    patch:
+      tags: [reels]
+      summary: Rename, describe, publish or archive a series (publishing needs two published reels)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 120 }
+                title_ar: { type: string, description: An empty string clears it }
+                description: { type: string, description: An empty string clears it }
+                status: { type: string, enum: [draft, published, archived] }
+      responses:
+        "200": { description: Series with its reels, content: { application/json: { schema: { $ref: "#/components/schemas/Series" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [reels]
+      summary: Delete a series (its reels stay)
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/Problem" }
+  /admin/series/{series_id}/reels:
+    put:
+      tags: [reels]
+      summary: Set the reels of a series, in order
+      parameters: [ { name: series_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [reel_ids], properties: { reel_ids: { type: array, maxItems: 30, items: { type: string, format: uuid } } } }
+      responses:
+        "200": { description: Series with its reels, content: { application/json: { schema: { $ref: "#/components/schemas/Series" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /admin/packs:
+    get:
+      tags: [reels]
+      summary: Ready-made topic packs this company may install, and which it already has
+      responses:
+        "200":
+          description: Packs
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/AvailablePack" } }, next_cursor: { type: [string, "null"] } } }
+  /admin/packs/{pack_id}/install:
+    post:
+      tags: [reels]
+      summary: Copy a pack in. Its reels arrive in review, so the company's L&D and expert approve each before anyone sees it
+      parameters: [ { name: pack_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "201":
+          description: What was added
+          content:
+            application/json:
+              schema: { type: object, required: [pack_id, topics, reels, series], properties: { pack_id: { type: string, format: uuid }, topics: { type: integer }, reels: { type: integer }, series: { type: integer } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /admin/reports/overview:
     get:
       tags: [reports]
@@ -1234,6 +1350,84 @@ paths:
         "200": { description: Plan, content: { application/json: { schema: { $ref: "#/components/schemas/AiPlan" } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /platform/packs:
+    get:
+      tags: [platform]
+      summary: Every topic pack, who may install it and how many companies have
+      responses:
+        "200":
+          description: Packs
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/Pack" } }, next_cursor: { type: [string, "null"] } } }
+        "403": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [platform]
+      summary: Snapshot published topics of one company into a draft pack (recordings of that company's own people are left out)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id, topic_ids, name]
+              properties:
+                tenant_id: { type: string, format: uuid, description: The company whose topics become the pack }
+                topic_ids: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+                name: { type: string, maxLength: 120 }
+                slug: { type: string }
+                name_ar: { type: string }
+                description: { type: string }
+                open_to_all: { type: boolean }
+      responses:
+        "201": { description: Pack, content: { application/json: { schema: { $ref: "#/components/schemas/Pack" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /platform/packs/{pack_id}:
+    parameters: [ { name: pack_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    patch:
+      tags: [platform]
+      summary: Rename, publish or retire a pack, or open it to every company
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                name_ar: { type: string }
+                description: { type: string }
+                status: { type: string, enum: [draft, published, retired] }
+                open_to_all: { type: boolean }
+      responses:
+        "200": { description: Pack, content: { application/json: { schema: { $ref: "#/components/schemas/Pack" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [platform]
+      summary: Delete a pack no company has installed
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /platform/packs/{pack_id}/grants:
+    put:
+      tags: [platform]
+      summary: Set which companies may install a pack that is not open to all
+      parameters: [ { name: pack_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [tenant_ids], properties: { tenant_ids: { type: array, items: { type: string, format: uuid } } } }
+      responses:
+        "200": { description: Pack, content: { application/json: { schema: { $ref: "#/components/schemas/Pack" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /platform/usage.csv:
     get:
       tags: [platform]
@@ -1277,7 +1471,7 @@ paths:
   /admin/profiles/settings:
     put:
       tags: [engine]
-      summary: Switch individual learning profiles on or off (switching on needs employees_informed)
+      summary: Switch individual learning profiles, and decision styles within them, on or off (switching either on needs employees_informed)
       requestBody:
         required: true
         content:
@@ -1287,7 +1481,8 @@ paths:
               required: [enabled]
               properties:
                 enabled: { type: boolean }
-                employees_informed: { type: boolean, description: Must be true to switch profiles on }
+                employees_informed: { type: boolean, description: Must be true to switch profiles or decision styles on }
+                decision_styles: { type: boolean, description: "Also show admins each person's decision style. Only with profiles on; unchanged when absent" }
       responses:
         "200": { description: Overview after the change, content: { application/json: { schema: { $ref: "#/components/schemas/ProfileOverview" } } } }
         "422": { $ref: "#/components/responses/Problem" }
@@ -1449,9 +1644,131 @@ components:
               share: { type: number }
               completion_rate: { type: number }
               lift: { type: number, description: "Completion rate over the person's own average; 1 = no different" }
+    ReelFormat:
+      type: string
+      enum: [lesson, decision]
+      description: "decision: the scene stops at a hard moment, the person chooses, then sees the consequence and what policy says"
+    DecisionGrade:
+      type: string
+      enum: [best, acceptable, poor]
+    DecisionTrait:
+      type: string
+      enum: [by_the_book, flexible, cautious, bold, thorough, fast, consults, independent, diplomatic, direct, company_first, customer_first]
+      description: How an option decides, never whether it is right
+    ChoiceShare:
+      type: object
+      required: [key, pct]
+      properties:
+        key: { type: string }
+        pct: { type: integer, minimum: 0, maximum: 100 }
+    DecisionStyle:
+      type: object
+      required: [decisions, axes]
+      description: How a person tends to choose in decision reels. Present once they have made enough decisions. A description, not a rating, and not for HR decisions.
+      properties:
+        decisions: { type: integer, description: Decision reels answered (first attempts) }
+        style: { oneOf: [ { $ref: "#/components/schemas/DecisionTrait" }, { type: "null" } ], description: "The strongest lean, once there are enough decisions" }
+        axes:
+          type: array
+          items:
+            type: object
+            required: [axis, low, high, position, lean, choices]
+            properties:
+              axis: { type: string, enum: [rules, risk, pace, autonomy, voice, focus] }
+              low: { $ref: "#/components/schemas/DecisionTrait" }
+              high: { $ref: "#/components/schemas/DecisionTrait" }
+              position: { type: integer, minimum: 0, maximum: 100, description: "0 is fully the low pole, 100 fully the high pole" }
+              lean: { type: string, enum: [low, high, balanced] }
+              choices: { type: integer }
+    Series:
+      type: object
+      required: [id, title, status, reel_count, published_count, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        title_ar: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        status: { type: string, enum: [draft, published, archived] }
+        reel_count: { type: integer }
+        published_count: { type: integer, description: Learners see only the published reels of a series }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        reels:
+          type: array
+          description: Present on the detail responses, in order
+          items:
+            type: object
+            required: [reel_id, position, title, status, format, topic_name]
+            properties:
+              reel_id: { type: string, format: uuid }
+              position: { type: integer }
+              title: { type: string }
+              status: { $ref: "#/components/schemas/ReelStatus" }
+              format: { $ref: "#/components/schemas/ReelFormat" }
+              duration_ms: { type: [integer, "null"] }
+              thumbnail_url: { type: [string, "null"] }
+              topic_name: { type: string }
+    MySeries:
+      type: object
+      required: [id, title, total, done, minutes]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        title_ar: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        total: { type: integer }
+        done: { type: integer }
+        next_reel_id: { type: [string, "null"], format: uuid, description: The first reel not finished yet; null once the series is complete }
+        cover_url: { type: [string, "null"] }
+        minutes: { type: integer }
+        reels:
+          type: array
+          description: Present on the detail response, in order
+          items:
+            type: object
+            required: [reel_id, position, title, format, duration_ms, done]
+            properties:
+              reel_id: { type: string, format: uuid }
+              position: { type: integer }
+              title: { type: string }
+              format: { $ref: "#/components/schemas/ReelFormat" }
+              duration_ms: { type: integer }
+              thumbnail_url: { type: [string, "null"] }
+              done: { type: boolean }
+    Pack:
+      type: object
+      required: [id, slug, name, languages, topic_count, reel_count, status, open_to_all, granted_to, installs, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        name_ar: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        languages: { type: array, items: { type: string } }
+        topic_count: { type: integer }
+        reel_count: { type: integer }
+        status: { type: string, enum: [draft, published, retired] }
+        open_to_all: { type: boolean }
+        granted_to: { type: array, items: { type: string, format: uuid } }
+        installs: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    AvailablePack:
+      type: object
+      required: [id, slug, name, languages, topic_count, reel_count]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        name_ar: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        languages: { type: array, items: { type: string } }
+        topic_count: { type: integer }
+        reel_count: { type: integer }
+        installed_at: { type: [string, "null"], format: date-time }
     LearnerProfile:
       type: object
-      required: [person, visible_to_company, personalized, evidence, engagement, interests, tags, length, style, rhythm, traits, mastery, suggestions]
+      required: [person, visible_to_company, personalized, evidence, engagement, interests, tags, length, style, rhythm, traits, mastery, suggestions, decision_style_visible_to_company]
       description: Aggregates and bands only. No individual answers, no timeline. Not a performance rating.
       properties:
         person:
@@ -1533,12 +1850,15 @@ components:
               title: { type: string }
               topic: { type: string }
               reason: { type: string }
+        decision_style: { oneOf: [ { $ref: "#/components/schemas/DecisionStyle" }, { type: "null" } ], description: "The person always sees their own. Admins see it only when the company's decision-style switch is on. Null for anyone who switched personalisation off" }
+        decision_style_visible_to_company: { type: boolean }
     ProfileOverview:
       type: object
       required: [enabled, learners, levels, people]
       properties:
         enabled: { type: boolean }
         enabled_at: { type: [string, "null"], format: date-time }
+        decision_styles: { type: boolean, description: Whether profiles include each person's decision style }
         learners: { type: integer }
         levels:
           type: array
@@ -1582,7 +1902,7 @@ components:
         id: { type: string, format: uuid }
         position: { type: integer }
         kind: { type: string, enum: [reel, question_only], description: "question_only is a review: it carries its reel, which plays again before the question" }
-        reason: { type: string, enum: [shared, mandatory, followed, interest, similar, trending, popular, new, explore, assigned, catalog, review] }
+        reason: { type: string, enum: [shared, series, mandatory, followed, interest, similar, trending, popular, new, explore, assigned, catalog, review] }
         reason_detail: { type: [string, "null"], description: "Topic name, colleague's first name or cohort" }
         reel: { oneOf: [ { $ref: "#/components/schemas/ReelPlayable" }, { type: "null" } ] }
         question: { oneOf: [ { $ref: "#/components/schemas/Question" }, { type: "null" } ] }
@@ -1983,6 +2303,7 @@ components:
         presenter: { type: object, properties: { name: { type: string }, avatar_id: { type: string }, voice_id: { type: string } } }
         reviewer_id: { type: string, format: uuid }
         brief: { type: string, description: "Optional steer for Claude: tone, must-include points" }
+        format: { $ref: "#/components/schemas/ReelFormat" }
     GenerationJob:
       type: object
       required: [id, source_id, status, progress_pct, cost_credits, steps, created_at]
@@ -2019,9 +2340,19 @@ components:
         id: { type: string, format: uuid }
         language: { type: string }
         prompt: { type: string }
-        options: { type: array, items: { type: object, required: [key, text], properties: { key: { type: string }, text: { type: string } } } }
-        correct_key: { type: string, description: "Present only in admin responses, never in learner payloads" }
-        explanation: { type: [string, "null"] }
+        options:
+          type: array
+          items:
+            type: object
+            required: [key, text]
+            properties:
+              key: { type: string }
+              text: { type: string }
+              consequence: { type: string, description: "Decision reels, admin responses only: what happens next when this is chosen" }
+              grade: { $ref: "#/components/schemas/DecisionGrade" }
+              traits: { type: array, maxItems: 2, items: { $ref: "#/components/schemas/DecisionTrait" } }
+        correct_key: { type: string, description: "Present only in admin responses, never in learner payloads. For a decision reel, the best option" }
+        explanation: { type: [string, "null"], description: "For a decision reel: what the company's policy says" }
     Reel:
       type: object
       required: [id, topic_id, kind, status, title, language, version, created_at]
@@ -2034,7 +2365,11 @@ components:
         status: { $ref: "#/components/schemas/ReelStatus" }
         title: { type: string }
         language: { type: string }
+        format: { $ref: "#/components/schemas/ReelFormat" }
         script: { type: [string, "null"] }
+        outcome_script: { type: [string, "null"], description: "Decision reels: the script of the clip shown after the choice" }
+        outcome_video_url: { type: [string, "null"] }
+        outcome_duration_ms: { type: [integer, "null"] }
         source_citation: { type: [string, "null"] }
         presenter: { type: object }
         video_url: { type: [string, "null"] }
@@ -2063,6 +2398,7 @@ components:
         status: { $ref: "#/components/schemas/ReelStatus" }
         title: { type: string }
         language: { type: string }
+        format: { $ref: "#/components/schemas/ReelFormat" }
         languages: { type: array, items: { type: string } }
         duration_ms: { type: [integer, "null"] }
         thumbnail_url: { type: [string, "null"] }
@@ -2197,14 +2533,26 @@ components:
       properties:
         title: { type: string }
         script: { type: string }
+        format: { $ref: "#/components/schemas/ReelFormat" }
+        outcome_script: { type: string, description: "Changing it drops the rendered outcome clip; regenerate the visual to render it again" }
         source_citation: { type: string }
         presenter: { type: object }
         compliance_tag: { type: string }
         question:
           type: object
+          description: "For a decision reel every option needs a consequence; the correct option is graded best and the others default to poor"
           properties:
             prompt: { type: string }
-            options: { type: array, items: { type: object, properties: { key: { type: string }, text: { type: string } } } }
+            options:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: { type: string }
+                  text: { type: string }
+                  consequence: { type: string }
+                  grade: { $ref: "#/components/schemas/DecisionGrade" }
+                  traits: { type: array, maxItems: 2, items: { $ref: "#/components/schemas/DecisionTrait" } }
             correct_key: { type: string }
             explanation: { type: string }
     ReelCard:
@@ -2217,6 +2565,7 @@ components:
         presenter_name: { type: [string, "null"] }
         duration_ms: { type: integer }
         language: { type: string }
+        format: { $ref: "#/components/schemas/ReelFormat" }
         thumbnail_url: { type: [string, "null"] }
         saved: { type: boolean }
         seen: { type: boolean }
@@ -2229,6 +2578,7 @@ components:
         topic_name: { type: string }
         presenter_name: { type: [string, "null"] }
         language: { type: string }
+        format: { $ref: "#/components/schemas/ReelFormat" }
         duration_ms: { type: integer }
         video_url: { type: string, description: "Signed URL, valid 60 minutes" }
         captions_url: { type: [string, "null"] }
@@ -2275,6 +2625,11 @@ components:
         next_due_on: { type: string, format: date }
         plan_status: { type: string, enum: [open, done] }
         stats: { $ref: "#/components/schemas/UserStats" }
+        grade: { oneOf: [ { $ref: "#/components/schemas/DecisionGrade" }, { type: "null" } ], description: "Decision reels: how the chosen option rates" }
+        consequence: { type: [string, "null"], description: "Decision reels: what happens next after the chosen option" }
+        outcome_video_url: { type: [string, "null"], description: "Decision reels: the clip showing the best option done well, when one was rendered" }
+        outcome_duration_ms: { type: [integer, "null"] }
+        choice_shares: { oneOf: [ { type: array, items: { $ref: "#/components/schemas/ChoiceShare" } }, { type: "null" } ], description: "What share of colleagues chose each option on their first try. Null until ten people have answered, or when the company switched social signals off" }
     UserStats:
       type: object
       required: [streak_current, streak_longest, freezes_available, remembered_count]

@@ -10,6 +10,8 @@ Which reel comes next is decided by a ranking engine modelled on short-video rec
 
 ## AI providers
 
+Beyond the plain lesson there are decision reels (the scene stops, the person chooses, then sees the consequence and what policy says), series with a start and an end, ready-made topic packs, and an opt-in decision-style profile. Design and limits: [docs/formats.md](docs/formats.md).
+
 Meta Muse and Claude write; TypeSafe Jev checks every draft (grounded, safe, clear, correct answer key), connects tags and matches reels to job titles. Every provider is configured in the console: each company can bring its own keys (Settings → AI), otherwise it uses the platform's keys within the AI plan and monthly budget the platform operator sets (Platform). Every call is metered with whose key paid, and the month's invoice lines export as CSV. Details: [docs/ai-providers.md](docs/ai-providers.md).
 
 ## Repository layout (three tiers + mobile)

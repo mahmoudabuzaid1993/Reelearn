@@ -391,3 +391,46 @@ pub async fn insert_watch_event_at(
         .await?;
     Ok(())
 }
+
+/// How people chose on their first answer to a reel's question, in any language: one row per
+/// option key with the number of people. Feeds "62 % of colleagues chose this".
+pub async fn first_choice_counts(
+    conn: &mut PgConnection,
+    reel_id: Uuid,
+) -> Result<Vec<(String, i64)>, DbError> {
+    Ok(sqlx::query_as::<_, (String, i64)>(
+        "SELECT chosen_key, count(DISTINCT user_id) FROM answers WHERE reel_id = $1 AND attempt_no = 1 GROUP BY chosen_key",
+    )
+    .bind(reel_id)
+    .fetch_all(conn)
+    .await?)
+}
+
+/// For the decision-style profile: how many decision reels the person answered for the first
+/// time, and how often the option they chose carried each trait.
+pub async fn decision_trait_counts(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<(i64, Vec<(String, i64)>), DbError> {
+    let decisions: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM answers a JOIN reels r ON r.id = a.reel_id
+         WHERE a.user_id = $1 AND a.attempt_no = 1 AND r.format = 'decision'",
+    )
+    .bind(user_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    let rows = sqlx::query_as::<_, (String, i64)>(
+        "SELECT t.trait, count(*)
+         FROM answers a
+         JOIN reels r ON r.id = a.reel_id AND r.format = 'decision'
+         JOIN questions q ON q.id = a.question_id
+         CROSS JOIN LATERAL jsonb_array_elements(q.options) o
+         CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(o->'traits') = 'array' THEN o->'traits' ELSE '[]'::jsonb END) AS t(trait)
+         WHERE a.user_id = $1 AND a.attempt_no = 1 AND o->>'key' = a.chosen_key
+         GROUP BY t.trait",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await?;
+    Ok((decisions, rows))
+}

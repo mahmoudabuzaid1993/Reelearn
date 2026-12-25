@@ -131,7 +131,23 @@ pub fn question(q: &reels::QuestionRow, with_answer: bool) -> Question {
         id: q.id,
         language: q.language.clone(),
         prompt: q.prompt.clone(),
-        options: parse_options(&q.options),
+        options: parse_options(&q.options)
+            .into_iter()
+            .map(|o| {
+                if with_answer {
+                    o
+                } else {
+                    // Consequences, grades and traits would give the answer away.
+                    QuestionOption {
+                        key: o.key,
+                        text: o.text,
+                        consequence: None,
+                        grade: None,
+                        traits: None,
+                    }
+                }
+            })
+            .collect(),
         correct_key: with_answer.then(|| q.correct_key.clone()),
         explanation: q.explanation.clone(),
     }
@@ -221,7 +237,15 @@ pub async fn reel_admin(
         created_at: r.created_at,
         updated_at: r.updated_at,
         quality: ReelQuality::from_review(r.ai_review.as_ref(), r.quality_score),
+        format: reel_format(r),
+        outcome_script: r.outcome_script.clone(),
+        outcome_video_url: signed_url(state, r.outcome_video_key.as_deref()).await,
+        outcome_duration_ms: r.outcome_duration_ms,
     })
+}
+
+pub fn reel_format(r: &reels::ReelRow) -> ReelFormat {
+    ReelFormat::parse(&r.format).unwrap_or_default()
 }
 
 pub async fn reel_list_item(
@@ -278,6 +302,7 @@ pub async fn reel_list_item(
         awaiting,
         updated_at: r.updated_at,
         quality: ReelQuality::from_review(r.ai_review.as_ref(), r.quality_score),
+        format: reel_format(r),
     })
 }
 
@@ -339,6 +364,7 @@ pub async fn reel_playable(
         why_am_i_seeing_this: why,
         question: q.map(|q| question(&q, false)),
         saved,
+        format: reel_format(r),
     })
 }
 

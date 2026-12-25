@@ -61,6 +61,7 @@ pub fn candidate_from(
         kind: row.kind.clone(),
         similar: row.similar,
         trending: row.trend,
+        next_in_series: false,
     }
 }
 
@@ -182,9 +183,16 @@ pub async fn load(
             .collect(),
         _ => HashMap::new(),
     };
+    // Progress through a series is the person's own record, not an inferred interest, so the
+    // lift applies with personalisation off too.
+    let next_parts = crate::repos::series::next_in_started(&mut *conn, user.id).await?;
     let candidates = rows
         .iter()
-        .map(|r| candidate_from(r, &cohort, &role_fit, inbox.get(&r.reel_id).cloned()))
+        .map(|r| {
+            let mut c = candidate_from(r, &cohort, &role_fit, inbox.get(&r.reel_id).cloned());
+            c.next_in_series = next_parts.contains(&r.reel_id);
+            c
+        })
         .collect();
     let mut profile = profile(&mut *conn, user.id, settings, now).await?;
     if !user.personalized {

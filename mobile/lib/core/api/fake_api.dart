@@ -68,6 +68,30 @@ class FakeApi implements ReelearnApi {
   MyInterests _interests = Fixtures.interests;
   int _recordingSeq = 0;
 
+  // series, decisions
+  /// Set by tests: false means the company has no published series.
+  bool hasSeries = true;
+
+  /// Reels of the demo series the person has finished.
+  final Set<String> seriesDone = {
+    for (final r in Fixtures.series.reels)
+      if (r.done) r.reelId,
+  };
+
+  /// Set by tests: false leaves a series reel unfinished after its question,
+  /// as when the answer has not reached the API yet.
+  bool seriesCountsAnswers = true;
+
+  /// Set by tests: false withholds "how colleagues chose", as the API does
+  /// below ten answers or when the company switched it off.
+  bool shareChoices = true;
+
+  /// Set by tests: false means too few decisions for a decision style yet.
+  bool decisionStyleReady = true;
+
+  /// Set by tests: whether admins can open each person's decision style.
+  bool decisionStylesVisibleToCompany = false;
+
   // ------------------------------------------------------------ test seams
 
   Me? get currentUser => _user;
@@ -290,6 +314,7 @@ class FakeApi implements ReelearnApi {
         if (_idempotent.containsKey(idempotencyKey)) return;
         _idempotent[idempotencyKey] = const {};
         watchEvents.add(event);
+        if (event.completed) _finishSeriesReel(event.reelId);
         final itemId = event.planItemId;
         if (itemId != null) {
           _plan = _plan.copyWith(
@@ -355,6 +380,12 @@ class FakeApi implements ReelearnApi {
             status: allDone ? PlanStatus.done : PlanStatus.open,
           );
         }
+        final decision =
+            Fixtures.decisionOutcomes[event.questionId]?[event.chosenKey];
+        final seriesReel = Fixtures.seriesReelByQuestion[event.questionId];
+        if (seriesReel != null && seriesCountsAnswers) {
+          _finishSeriesReel(seriesReel);
+        }
         final outcome = AnswerOutcome(
           isCorrect: isCorrect,
           correctKey: correct,
@@ -364,6 +395,13 @@ class FakeApi implements ReelearnApi {
               ? PlanStatus.done
               : PlanStatus.open,
           stats: _stats,
+          grade: decision?.grade,
+          consequence: decision?.consequence,
+          outcomeVideoUrl: decision == null ? null : Fixtures.sampleVideo2,
+          outcomeDurationMs:
+              decision == null ? null : Fixtures.outcomeDurationMs,
+          choiceShares:
+              shareChoices ? Fixtures.choiceShares[event.questionId] : null,
         );
         _idempotent[idempotencyKey] = outcome.toJson();
         return outcome;
@@ -437,10 +475,52 @@ class FakeApi implements ReelearnApi {
         final reel = switch (reelId) {
           Fixtures.reel1Id => Fixtures.reel1,
           Fixtures.reel2Id => Fixtures.reel2,
+          Fixtures.reelDecisionId => Fixtures.reelDecision,
           _ => null,
         };
         if (reel == null) _problem(404, 'Reel not found');
         return reel.copyWith(saved: _saved.contains(reelId));
+      });
+
+  // ------------------------------------------------------------ series
+
+  void _finishSeriesReel(String reelId) {
+    if (Fixtures.series.reels.any((r) => r.reelId == reelId)) {
+      seriesDone.add(reelId);
+    }
+  }
+
+  MySeries _seriesNow({required bool withReels}) {
+    final reels = [
+      for (final r in Fixtures.series.reels)
+        r.copyWith(done: seriesDone.contains(r.reelId)),
+    ];
+    return MySeries(
+      id: Fixtures.series.id,
+      title: Fixtures.series.title,
+      titleAr: Fixtures.series.titleAr,
+      description: Fixtures.series.description,
+      total: reels.length,
+      done: reels.where((r) => r.done).length,
+      nextReelId: reels.where((r) => !r.done).firstOrNull?.reelId,
+      minutes: Fixtures.series.minutes,
+      reels: withReels ? reels : const [],
+    );
+  }
+
+  @override
+  Future<List<MySeries>> getSeries() => _run(() {
+        _requireUser();
+        return hasSeries ? [_seriesNow(withReels: false)] : const [];
+      });
+
+  @override
+  Future<MySeries> getSeriesDetail(String seriesId) => _run(() {
+        _requireUser();
+        if (!hasSeries || seriesId != Fixtures.series.id) {
+          _problem(404, 'Series not found');
+        }
+        return _seriesNow(withReels: true);
       });
 
   // ------------------------------------------------------------ engine
@@ -599,6 +679,10 @@ class FakeApi implements ReelearnApi {
           preferredLength: personalized ? 'under_20s' : null,
           daypart: personalized ? 'morning' : null,
           bestHour: personalized ? 8 : null,
+          decisionStyle: personalized && decisionStyleReady
+              ? Fixtures.decisionStyle
+              : null,
+          decisionStyleVisibleToCompany: decisionStylesVisibleToCompany,
         );
       });
 

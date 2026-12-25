@@ -36,6 +36,9 @@ pub const EXPLORE_MIN_IMPRESSIONS: u32 = 30;
 pub const EXPLORE_BONUS: f32 = 1.0;
 /// Added to reels a colleague sent, so they lead the next batch.
 pub const SHARED_BOOST: f32 = 3.0;
+/// The next unfinished part of a series the person has started. Below a colleague's share,
+/// above any single learned signal, so a started series tends to get finished.
+pub const SERIES_BOOST: f32 = 2.0;
 /// Shared reels allowed at the head of one batch.
 pub const MAX_SHARED_PER_BATCH: usize = 2;
 
@@ -128,6 +131,8 @@ pub struct RankCandidate {
     /// 0..1: how strongly people who finished the reels this person recently finished or saved
     /// also finished this one.
     pub similar: f32,
+    /// The next unfinished part of a series the person has started.
+    pub next_in_series: bool,
     /// 0..1: how far above its usual rate colleagues are finishing it in the last day.
     pub trending: f32,
 }
@@ -245,6 +250,8 @@ pub struct ScoreBreakdown {
     pub format: f32,
     #[serde(default)]
     pub trending: f32,
+    #[serde(default)]
+    pub series: f32,
 }
 
 impl ScoreBreakdown {
@@ -263,6 +270,7 @@ impl ScoreBreakdown {
             + self.similar
             + self.format
             + self.trending
+            + self.series
             - self.skip
             - self.not_relevant
             - self.repeat
@@ -286,6 +294,8 @@ pub enum RankReason {
     Similar,
     /// Colleagues are finishing it more than usual today.
     Trending,
+    /// The next part of a series the person has started.
+    Series,
 }
 
 impl RankReason {
@@ -302,6 +312,7 @@ impl RankReason {
             RankReason::Catalog => "catalog",
             RankReason::Similar => "similar",
             RankReason::Trending => "trending",
+            RankReason::Series => "series",
         }
     }
 }
@@ -424,6 +435,7 @@ pub fn score(
         } else {
             0.0
         },
+        series: if c.next_in_series { SERIES_BOOST } else { 0.0 },
         exploration: 0.0,
         session: w.session
             * (user.session_topics.get(&c.topic_id).copied().unwrap_or(0.0) / 2.0).tanh(),
@@ -487,6 +499,8 @@ fn reason_for(
     let age_days = (ctx.now - c.published_at).num_days();
     if c.shared_by.is_some() {
         RankReason::Shared
+    } else if c.next_in_series {
+        RankReason::Series
     } else if c.mandatory {
         RankReason::Mandatory
     } else if matches!(user.preference(c.topic_id), Some(Preference::Follow)) {
@@ -673,6 +687,7 @@ mod tests {
             kind: "ai_avatar".into(),
             similar: 0.0,
             trending: 0.0,
+            next_in_series: false,
         }
     }
 
@@ -1038,5 +1053,61 @@ mod tests {
         // With two options half the people who do not know still get it right.
         assert!(challenge(0.7, 0.7, 0.85, 2) < 1.0);
         assert_eq!(challenge(0.89, 0.7, 0.85, 2), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod series_tests {
+    use super::*;
+    use crate::engine::EngineSettings;
+    use chrono::{Duration, TimeZone};
+
+    fn cand(id: u128) -> RankCandidate {
+        RankCandidate {
+            reel_id: Uuid::from_u128(id),
+            topic_id: Uuid::from_u128(1),
+            tags: vec![],
+            duration_ms: 30_000,
+            published_at: Utc.with_ymd_and_hms(2026, 6, 1, 9, 0, 0).unwrap() - Duration::days(30),
+            mandatory: false,
+            assigned: true,
+            deadline: None,
+            difficulty: None,
+            has_question: true,
+            options: 4,
+            elo: None,
+            stats: ItemStats::default(),
+            cohort_popularity: 0.0,
+            completed_before: false,
+            shared_by: None,
+            role_fit: None,
+            kind: "ai_avatar".into(),
+            similar: 0.0,
+            trending: 0.0,
+            next_in_series: false,
+        }
+    }
+
+    #[test]
+    fn the_next_part_of_a_started_series_leads() {
+        let s = EngineSettings {
+            exploration_rate: 0.0,
+            ..Default::default()
+        };
+        let ctx = RankContext {
+            settings: &s,
+            now: Utc.with_ymd_and_hms(2026, 6, 1, 9, 0, 0).unwrap(),
+            today: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+            bands: [BandBaseline::default(); BAND_COUNT],
+            seed: [1, 2, 3],
+        };
+        let plain = cand(1);
+        let mut next = cand(2);
+        next.next_in_series = true;
+        let out = rank(&[plain, next], &UserProfile::default(), &ctx, 2);
+        assert_eq!(out[0].reel_id, Uuid::from_u128(2));
+        assert_eq!(out[0].reason, RankReason::Series);
+        assert_eq!(out[0].breakdown.series, SERIES_BOOST);
+        assert_eq!(out[1].breakdown.series, 0.0);
     }
 }

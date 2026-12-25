@@ -610,6 +610,7 @@ async fn script_step(
             reel_count: 1,
             brief: job.param_str("brief"),
             presenter_name,
+            decision: reel.format == "decision",
         };
         let script = ctx
             .providers
@@ -634,6 +635,7 @@ async fn script_step(
                 captions_key: None,
                 duration_ms: None,
                 consent_confirmed: None,
+                ..Default::default()
             },
         )
         .await?;
@@ -652,6 +654,7 @@ async fn script_step(
         .ok_or_else(|| JobError::Permanent("job has no topic_id".into()))?;
     let topic = topics::get(tx.conn(), topic_id).await?;
     let reel_count = job.params["reel_count"].as_u64().unwrap_or(3).clamp(1, 12) as usize;
+    let decision = job.params["format"].as_str() == Some("decision");
     let input = ScriptInput {
         source_title: source.title.clone(),
         source_text: extraction.text.clone(),
@@ -661,6 +664,7 @@ async fn script_step(
         reel_count,
         brief: job.param_str("brief"),
         presenter_name,
+        decision,
     };
     let scripts = ctx
         .providers
@@ -692,6 +696,7 @@ async fn script_step(
                 compliance_tag: topic.compliance_tag.as_deref(),
                 consent_confirmed: true,
                 created_by: job.requested_by,
+                format: if decision { "decision" } else { "lesson" },
             },
         )
         .await?;
@@ -711,14 +716,42 @@ async fn question_step(
     let tid = tx.tenant_id();
     let mut written = 0;
     let mut drafts = Vec::new();
+    // A decision is checked against the company's own text, so the policy line is never invented.
+    let source_text = studio::extraction(tx.conn(), job.source_id)
+        .await?
+        .map(|e| e.text)
+        .unwrap_or_default();
     for reel in job_reels(tx, job).await? {
         let script = reel.script.clone().unwrap_or_else(|| reel.title.clone());
-        let q = ctx
-            .providers
-            .writer
-            .write_question(&script, &reel.language)
-            .await
-            .map_err(perr)?;
+        let q = if reel.format == "decision" {
+            let q = ctx
+                .providers
+                .writer
+                .write_decision(&script, &reel.language, &source_text)
+                .await
+                .map_err(perr)?;
+            if let Some(outcome) = q.outcome_script.clone() {
+                if reel.outcome_script.as_deref() != Some(outcome.as_str()) {
+                    reels::update(
+                        tx.conn(),
+                        reel.id,
+                        reels::ReelUpdate {
+                            outcome_script: Some(outcome),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                    reels::clear_outcome_video(tx.conn(), reel.id).await?;
+                }
+            }
+            q
+        } else {
+            ctx.providers
+                .writer
+                .write_question(&script, &reel.language)
+                .await
+                .map_err(perr)?
+        };
         reels::upsert_question(
             tx.conn(),
             tid,
@@ -860,6 +893,7 @@ async fn caption_step(
                 captions_key: Some(key.clone()),
                 duration_ms: None,
                 consent_confirmed: None,
+                ..Default::default()
             },
         )
         .await?;
@@ -936,24 +970,13 @@ async fn translate_step(
         let question =
             reels::question_for_reel_in(tx.conn(), reel.id, &reel.language, &reel.language)
                 .await?
-                .map(|q| QuestionDraft {
-                    prompt: q.prompt,
-                    options: q
-                        .options
-                        .as_array()
-                        .map(|a| {
-                            a.iter()
-                                .filter_map(|o| {
-                                    Some((
-                                        o["key"].as_str()?.to_string(),
-                                        o["text"].as_str()?.to_string(),
-                                    ))
-                                })
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    correct_key: q.correct_key,
-                    explanation: q.explanation.unwrap_or_default(),
+                .map(|q| {
+                    QuestionDraft::from_stored(
+                        q.prompt,
+                        &q.options,
+                        q.correct_key,
+                        q.explanation.unwrap_or_default(),
+                    )
                 });
         for lang in languages
             .iter()
@@ -988,7 +1011,10 @@ async fn translate_step(
                 ExtractionStatus::Done,
             )
             .await?;
-            if let Some(q) = q_t {
+            if let Some(mut q) = q_t {
+                if let Some(master) = question.as_ref() {
+                    q.carry_decision_from(master);
+                }
                 reels::upsert_question(
                     tx.conn(),
                     tid,
@@ -1060,7 +1086,78 @@ async fn media_step(
             }
         }
     }
+    // Decision reels get a second clip: the right way, shown after the choice.
+    if kind == "render" {
+        let mut queue = outcome_queue(tx, job, only).await?;
+        let mut outcomes = 0;
+        while let Some(reel_id) = queue.first().copied() {
+            let reel = reels::get(tx.conn(), reel_id).await?;
+            let language = reel.language.clone();
+            queue.remove(0);
+            match request_media(ctx, tx, job, &reel, "outcome").await? {
+                MediaResult::Ready {
+                    bytes,
+                    mime,
+                    duration_ms,
+                    poster,
+                } => {
+                    apply_media(
+                        ctx,
+                        tx,
+                        &reel,
+                        &language,
+                        "outcome",
+                        bytes,
+                        &mime,
+                        duration_ms,
+                        poster,
+                    )
+                    .await?;
+                    outcomes += 1;
+                }
+                MediaResult::Pending { provider_ref } => {
+                    return Ok(StepResult::Pending(
+                        Pending {
+                            kind: "outcome".into(),
+                            reel_id,
+                            language,
+                            remaining: queue,
+                        },
+                        provider_ref,
+                    ));
+                }
+            }
+        }
+        if outcomes > 0 {
+            return Ok(StepResult::Done(format!(
+                "{done} reels rendered, {outcomes} outcome clips"
+            )));
+        }
+    }
     Ok(StepResult::Done(format!("{done} reels {kind}ed")))
+}
+
+/// Decision reels of this job that have an outcome script and no outcome clip yet.
+async fn outcome_queue(
+    tx: &mut TenantTx,
+    job: &studio::GenerationJobRow,
+    only: Option<Uuid>,
+) -> Result<Vec<Uuid>, JobError> {
+    let all = match only {
+        Some(id) => vec![reels::get(tx.conn(), id).await?],
+        None => job_reels(tx, job).await?,
+    };
+    Ok(all
+        .iter()
+        .filter(|r| {
+            r.format == "decision"
+                && r.outcome_video_key.is_none()
+                && r.outcome_script
+                    .as_deref()
+                    .is_some_and(|s| !s.trim().is_empty())
+        })
+        .map(|r| r.id)
+        .collect())
 }
 
 async fn request_media(
@@ -1070,9 +1167,13 @@ async fn request_media(
     reel: &reels::ReelRow,
     kind: &str,
 ) -> Result<MediaResult, JobError> {
-    let script = reel.script.clone().unwrap_or_else(|| reel.title.clone());
+    let script = if kind == "outcome" {
+        reel.outcome_script.clone().unwrap_or_default()
+    } else {
+        reel.script.clone().unwrap_or_else(|| reel.title.clone())
+    };
     match kind {
-        "render" => {
+        "render" | "outcome" => {
             let caption_line = script
                 .split(['.', '!', '؟', '۔'])
                 .next()
@@ -1081,10 +1182,15 @@ async fn request_media(
                 .chars()
                 .take(70)
                 .collect();
-            let audio_url = reels::variant(tx.conn(), reel.id, &reel.language)
-                .await?
-                .and_then(|v| v.audio_key)
-                .map(|k| ctx.state.storage.presign_get(&k));
+            // The narration track on file is the scene's, not the outcome's.
+            let audio_url = if kind == "outcome" {
+                None
+            } else {
+                reels::variant(tx.conn(), reel.id, &reel.language)
+                    .await?
+                    .and_then(|v| v.audio_key)
+                    .map(|k| ctx.state.storage.presign_get(&k))
+            };
             let req = RenderRequest {
                 reel_id: reel.id,
                 style: job_style(job).reel_kind().as_str().to_string(),
@@ -1181,6 +1287,7 @@ async fn apply_media(
                     captions_key: None,
                     duration_ms: Some(duration_ms.clamp(1000, 120_000)),
                     consent_confirmed: None,
+                    ..Default::default()
                 },
             )
             .await?;
@@ -1194,6 +1301,30 @@ async fn apply_media(
                 None,
                 reel.script.as_deref(),
                 ExtractionStatus::Done,
+            )
+            .await?;
+        }
+        "outcome" => {
+            let key = reel_media_key(
+                tid,
+                reel.id,
+                reel.version,
+                &format!("{language}-outcome"),
+                "mp4",
+            );
+            PENDING_UPLOADS.with(|p| {
+                p.borrow_mut()
+                    .push((tid, key.clone(), mime.to_string(), bytes))
+            });
+            let _ = poster;
+            reels::update(
+                tx.conn(),
+                reel.id,
+                reels::ReelUpdate {
+                    outcome_video_key: Some(key),
+                    outcome_duration_ms: Some(duration_ms.clamp(1000, 120_000)),
+                    ..Default::default()
+                },
             )
             .await?;
         }
@@ -1231,6 +1362,7 @@ async fn apply_media(
                         captions_key: None,
                         duration_ms: Some(duration_ms.clamp(1000, 120_000)),
                         consent_confirmed: None,
+                        ..Default::default()
                     },
                 )
                 .await?;
@@ -1400,12 +1532,18 @@ async fn complete_media_step(
     )
     .await?;
 
-    // Continue with the next reel of the same step, or finish the step.
+    // Continue with the next reel of the same step, or finish the step. Once the scenes of a
+    // render step are done, the outcome clips of its decision reels follow.
+    let mut kind = pending.kind.clone();
     let mut remaining = pending.remaining.clone();
+    if remaining.is_empty() && kind == "render" {
+        remaining = outcome_queue(&mut tx, job, job.param_uuid("reel_id")).await?;
+        kind = "outcome".into();
+    }
     while let Some(next_id) = remaining.first().copied() {
         let next = reels::get(tx.conn(), next_id).await?;
         let language = next.language.clone();
-        match request_media(ctx, &mut tx, job, &next, &pending.kind).await? {
+        match request_media(ctx, &mut tx, job, &next, &kind).await? {
             MediaResult::Ready {
                 bytes,
                 mime,
@@ -1417,7 +1555,7 @@ async fn complete_media_step(
                     &mut tx,
                     &next,
                     &language,
-                    &pending.kind,
+                    &kind,
                     bytes,
                     &mime,
                     duration_ms,
@@ -1425,13 +1563,17 @@ async fn complete_media_step(
                 )
                 .await?;
                 remaining.remove(0);
+                if remaining.is_empty() && kind == "render" {
+                    remaining = outcome_queue(&mut tx, job, job.param_uuid("reel_id")).await?;
+                    kind = "outcome".into();
+                }
             }
             MediaResult::Pending {
                 provider_ref: new_ref,
             } => {
                 remaining.remove(0);
                 let log = serde_json::to_string(&Pending {
-                    kind: pending.kind.clone(),
+                    kind: kind.clone(),
                     reel_id: next_id,
                     language,
                     remaining,

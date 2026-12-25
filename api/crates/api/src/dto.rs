@@ -342,6 +342,9 @@ pub struct GenerationRequest {
     pub presenter: Option<serde_json::Value>,
     pub reviewer_id: Option<Uuid>,
     pub brief: Option<String>,
+    /// `lesson` (default) or `decision`.
+    #[serde(default)]
+    pub format: ReelFormat,
 }
 
 #[derive(Debug, Serialize)]
@@ -384,6 +387,16 @@ pub struct GenerationJob {
 pub struct QuestionOption {
     pub key: String,
     pub text: String,
+    /// Decision reels: what happens when this option is chosen. Learners get it only for
+    /// the option they chose, in the answer's outcome.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consequence: Option<String>,
+    /// Decision reels: `best`, `acceptable` or `poor`. Admin responses only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<String>,
+    /// Decision reels: decision-style poles this option leans to. Admin responses only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub traits: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -453,6 +466,10 @@ pub struct Reel {
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub quality: Option<ReelQuality>,
+    pub format: ReelFormat,
+    pub outcome_script: Option<String>,
+    pub outcome_video_url: Option<String>,
+    pub outcome_duration_ms: Option<i32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -478,6 +495,7 @@ pub struct ReelListItem {
     pub awaiting: Option<String>,
     pub updated_at: DateTime<Utc>,
     pub quality: Option<ReelQuality>,
+    pub format: ReelFormat,
 }
 
 /// TypeSafe Jev's check of a draft, as reviewers see it. Advisory: people still approve.
@@ -533,6 +551,8 @@ pub struct ReelPatch {
     pub presenter: Option<serde_json::Value>,
     pub compliance_tag: Option<String>,
     pub question: Option<QuestionWrite>,
+    pub format: Option<ReelFormat>,
+    pub outcome_script: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -543,6 +563,7 @@ pub struct ReelCard {
     pub presenter_name: Option<String>,
     pub duration_ms: i32,
     pub language: String,
+    pub format: ReelFormat,
     pub thumbnail_url: Option<String>,
     pub saved: bool,
     pub seen: bool,
@@ -565,6 +586,7 @@ pub struct ReelPlayable {
     pub why_am_i_seeing_this: String,
     pub question: Option<Question>,
     pub saved: bool,
+    pub format: ReelFormat,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -649,6 +671,21 @@ pub struct AnswerOutcome {
     pub next_due_on: NaiveDate,
     pub plan_status: String,
     pub stats: UserStats,
+    /// Decision reels: `best`, `acceptable` or `poor` for the chosen option.
+    #[serde(default)]
+    pub grade: Option<String>,
+    /// Decision reels: what happens after the chosen option.
+    #[serde(default)]
+    pub consequence: Option<String>,
+    /// Decision reels: the clip of the right way, when one was rendered.
+    #[serde(default)]
+    pub outcome_video_url: Option<String>,
+    #[serde(default)]
+    pub outcome_duration_ms: Option<i32>,
+    /// How colleagues chose on their first answer; absent for small groups or when the
+    /// company switched colleague activity off.
+    #[serde(default)]
+    pub choice_shares: Option<Vec<ChoiceShare>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -906,6 +943,7 @@ pub fn parse_options(v: &serde_json::Value) -> Vec<QuestionOption> {
 
 // ---------------------------------------------------------------- learning engine
 
+pub use reelearn_domain::decision::{ChoiceShare, ReelFormat};
 pub use reelearn_domain::engine::EngineSettings;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -90,6 +90,18 @@ All of them are tenant-scoped with the same FORCE row-level security policy. Des
 
 Design: [ai-providers.md](ai-providers.md).
 
+### Decision reels, series and topic packs (migration 0009)
+
+| Table | Holds | Notes |
+|---|---|---|
+| `reels` (new columns) | `format` (`lesson` or `decision`), `outcome_script`, `outcome_video_key`, `outcome_duration_ms` | A decision's options live in `questions.options` with `consequence`, `grade` and `traits` per option |
+| `series`, `series_reels` | An ordered set of reels and its status | Tenant tables with row-level security; `(series_id, position)` is unique |
+| `content_packs` | A snapshot of topics, reels, questions and series as `payload` | Platform table: the app role may only read it, and only reads packs a company may install |
+| `content_pack_grants` | Which company may install which pack | Row-level security: a company sees only its own grants |
+| `content_pack_installs` | Which company installed which pack, when and by whom | One row per company and pack |
+
+`answers_first_choice_idx (tenant_id, reel_id, chosen_key) WHERE attempt_no = 1` serves "how colleagues chose": one small index scan per answer, on first tries only.
+
 ## 3. Indexes, each with its reason
 
 Format: `table (columns) [type/partial]` — pattern it serves.

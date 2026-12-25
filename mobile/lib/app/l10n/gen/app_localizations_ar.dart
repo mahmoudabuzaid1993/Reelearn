@@ -935,4 +935,174 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get traitRewatcher => 'تشاهد الريلات مرة أخرى.';
+
+  @override
+  String get decisionChip => 'القرار لك';
+
+  @override
+  String get swipeHintDecision => 'اسحب للأعلى لتتخذ قرارك';
+
+  @override
+  String get whatHappensNext => 'ما الذي يحدث بعد ذلك';
+
+  @override
+  String get gradeBest => 'هذا أقوى اختيار';
+
+  @override
+  String get gradeAcceptable => 'اختيار معقول، وهناك اختيار أقوى';
+
+  @override
+  String get gradePoor => 'هناك طريقة أفضل';
+
+  @override
+  String get yourChoiceTag => 'اختيارك';
+
+  @override
+  String get strongestChoiceTag => 'الاختيار الأقوى';
+
+  @override
+  String get whatPolicySays => 'ماذا تقول السياسة';
+
+  @override
+  String get seeItDoneWell => 'شاهد التصرف الأمثل';
+
+  @override
+  String get backToYourChoice => 'العودة إلى اختيارك';
+
+  @override
+  String get nextReelButton => 'المقطع التالي';
+
+  @override
+  String get colleaguesChoseTitle => 'كيف اختار زملاؤك';
+
+  @override
+  String colleaguesChoseThis(int pct) {
+    return '$pct% من زملائك اختاروا هذا';
+  }
+
+  @override
+  String sharePct(int pct) {
+    return '$pct%';
+  }
+
+  @override
+  String get seriesTitle => 'السلاسل';
+
+  @override
+  String seriesProgress(int done, int total) {
+    return '$done من $total';
+  }
+
+  @override
+  String seriesMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'نحو $count دقيقة',
+      few: 'نحو $count دقائق',
+      two: 'نحو دقيقتين',
+      one: 'نحو دقيقة واحدة',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get seriesStart => 'ابدأ';
+
+  @override
+  String get seriesContinue => 'تابع';
+
+  @override
+  String get seriesReelsTitle => 'في هذه السلسلة';
+
+  @override
+  String get seriesComplete => 'اكتملت السلسلة';
+
+  @override
+  String get seriesCompleteBody => 'أنهيت كل مقاطع هذه السلسلة.';
+
+  @override
+  String get seriesPausedTitle => 'هذا ما في السلسلة الآن';
+
+  @override
+  String seriesPausedBody(int done, int total) {
+    return 'أنهيت $done من $total. عُد في أي وقت لإكمال الباقي.';
+  }
+
+  @override
+  String get seriesBack => 'العودة إلى السلسلة';
+
+  @override
+  String get reasonSeries => 'التالي في سلسلتك';
+
+  @override
+  String get decisionStyleTitle => 'كيف تميل إلى اتخاذ القرار';
+
+  @override
+  String decisionStyleBasedOn(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'بناءً على $count قرارًا',
+      few: 'بناءً على $count قرارات',
+      two: 'بناءً على قرارين',
+      one: 'بناءً على قرار واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get decisionStyleEmpty =>
+      'اتخذ بضعة اختيارات أخرى في مقاطع القرار لترى هذا';
+
+  @override
+  String get decisionStyleVisible => 'يستطيع مسؤولو شركتك رؤية هذا';
+
+  @override
+  String get decisionStyleHidden => 'أنت وحدك ترى هذا';
+
+  @override
+  String get decisionStyleNote =>
+      'هذا يصف اختياراتك في مواقف تدريبية، وليس تقييمًا.';
+
+  @override
+  String decisionStyleLean(String trait) {
+    return 'أقوى ميل لديك: $trait';
+  }
+
+  @override
+  String get decideByTheBook => 'ملتزم بالقواعد';
+
+  @override
+  String get decideFlexible => 'مرن';
+
+  @override
+  String get decideCautious => 'حذر';
+
+  @override
+  String get decideBold => 'جريء';
+
+  @override
+  String get decideThorough => 'متأنٍّ';
+
+  @override
+  String get decideFast => 'سريع';
+
+  @override
+  String get decideConsults => 'يستشير الآخرين';
+
+  @override
+  String get decideIndependent => 'مستقل';
+
+  @override
+  String get decideDiplomatic => 'دبلوماسي';
+
+  @override
+  String get decideDirect => 'مباشر';
+
+  @override
+  String get decideCompanyFirst => 'الشركة أولًا';
+
+  @override
+  String get decideCustomerFirst => 'العميل أولًا';
 }

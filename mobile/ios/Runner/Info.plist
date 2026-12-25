@@ -46,6 +46,10 @@
 	<string>Reelearn records your 60-second reel.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Reelearn records your voice for the reel.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
