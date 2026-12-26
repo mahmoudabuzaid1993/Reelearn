@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/layout/wordmark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -30,8 +31,7 @@ export function Sidebar({ tenantName }: { tenantName: string }) {
   return (
     <aside className="hidden w-56 shrink-0 flex-col border-e border-line bg-surface md:flex">
       <div className="flex h-14 items-center gap-2 border-b border-line px-4">
-        <span aria-hidden className="size-6 rounded-md bg-ink" />
-        <span className="font-display text-base font-semibold text-ink">Reelearn</span>
+        <Wordmark className="h-5 w-auto text-ink" />
       </div>
       <nav aria-label={t("primary")} className="flex flex-1 flex-col gap-0.5 p-2">
         {items.map((item) => {

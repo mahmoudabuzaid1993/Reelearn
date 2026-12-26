@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Reelearn mark in one colour (outline and tick): Android tints status-bar icons itself. -->
+<!-- The Reelearn e in one colour, eye left open: Android tints status-bar icons itself. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="820" android:viewportHeight="820">
-    <group android:translateX="260" android:translateY="40">
-        <path android:strokeColor="#FFFFFF" android:strokeWidth="56" android:pathData="M92,0 H208 A92,92 0 0 1 300,92 V648 A92,92 0 0 1 208,740 H92 A92,92 0 0 1 0,648 V92 A92,92 0 0 1 92,0 Z" />
-        <path android:pathData="M78,428 L132,486 L224,350" android:strokeColor="#FFFFFF" android:strokeWidth="72" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    </group>
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+        <path android:fillColor="#FFFFFF" android:pathData="M12.99 21.6Q9.93 21.6 7.65 20.38Q5.37 19.17 4.14 17.03Q2.9 14.89 2.9 12.14Q2.9 9.98 3.6 8.19Q4.3 6.4 5.57 5.11Q6.83 3.83 8.56 3.11Q10.28 2.4 12.33 2.4Q14.28 2.4 15.88 3.1Q17.48 3.79 18.66 5.04Q19.84 6.3 20.47 8Q21.1 9.7 21.06 11.72L21.03 13.25H6.35L5.51 10.09H16.47L15.88 10.71V10.02Q15.81 9.15 15.34 8.5Q14.87 7.86 14.12 7.48Q13.37 7.1 12.43 7.1Q11.04 7.1 10.09 7.63Q9.13 8.17 8.64 9.18Q8.16 10.19 8.16 11.69Q8.16 13.18 8.8 14.33Q9.44 15.48 10.68 16.1Q11.91 16.73 13.62 16.73Q14.77 16.73 15.7 16.38Q16.64 16.03 17.72 15.2L20.33 18.89Q19.25 19.79 18.03 20.4Q16.82 21.01 15.55 21.3Q14.28 21.6 12.99 21.6Z" />
 </vector>

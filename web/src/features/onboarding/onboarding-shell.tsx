@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/layout/wordmark";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -28,7 +29,7 @@ export function OnboardingShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-6">
-        <span className="font-display text-base font-semibold text-ink">Reelearn</span>
+        <Wordmark className="h-5 w-auto text-ink" />
         <LocaleSwitch />
       </header>
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8">

@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- brand/logo/reelearn-mark.svg -->
+<!-- brand/v2/logo/reelearn-symbol-reversed.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="60dp" android:height="148dp" android:viewportWidth="300" android:viewportHeight="740">
-    <group>
-        <path android:fillColor="#FF6257" android:pathData="M92,0 H208 A92,92 0 0 1 300,92 V648 A92,92 0 0 1 208,740 H92 A92,92 0 0 1 0,648 V92 A92,92 0 0 1 92,0 Z" />
-        <path android:pathData="M72,428 L130,490 L230,342" android:strokeColor="#FFFFFF" android:strokeWidth="88" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    </group>
+    android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
+        <path android:fillColor="#FF6257" android:strokeColor="#FF6257" android:strokeWidth="1.60" android:pathData="M68.56 39.2H65.84V38.88Q65.52 34.88 63.36 31.92Q61.2 28.96 57.76 27.2Q54.32 25.44 50 25.44Q43.6 25.44 39.2 27.92Q34.8 30.4 32.72 33.92Q30.64 37.44 30.32 39.2Z" />
+        <path android:fillColor="#F6F7F5" android:pathData="M52.56 92.16Q38.48 92.16 28 86.56Q17.52 80.96 11.84 71.12Q6.16 61.28 6.16 48.64Q6.16 38.72 9.36 30.48Q12.56 22.24 18.4 16.32Q24.24 10.4 32.16 7.12Q40.08 3.84 49.52 3.84Q58.48 3.84 65.84 7.04Q73.2 10.24 78.64 16Q84.08 21.76 86.96 29.6Q89.84 37.44 89.68 46.72L89.52 53.76H22L18.16 39.2H68.56L65.84 42.08V38.88Q65.52 34.88 63.36 31.92Q61.2 28.96 57.76 27.2Q54.32 25.44 50 25.44Q43.6 25.44 39.2 27.92Q34.8 30.4 32.56 35.04Q30.32 39.68 30.32 46.56Q30.32 53.44 33.28 58.72Q36.24 64 41.92 66.88Q47.6 69.76 55.44 69.76Q60.72 69.76 65.04 68.16Q69.36 66.56 74.32 62.72L86.32 79.68Q81.36 83.84 75.76 86.64Q70.16 89.44 64.32 90.8Q58.48 92.16 52.56 92.16Z" />
 </vector>

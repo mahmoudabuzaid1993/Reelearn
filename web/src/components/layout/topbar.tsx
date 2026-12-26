@@ -1,5 +1,6 @@
 "use client";
 
+import { Wordmark } from "@/components/layout/wordmark";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/auth/provider";
@@ -14,8 +15,8 @@ export function Topbar() {
   return (
     <header className="flex h-14 items-center justify-between border-b border-line bg-surface px-4 md:px-6">
       <nav aria-label={t("mobileNav")} className="flex items-center gap-3 md:hidden">
-        <Link href="/dashboard" className="font-display font-semibold text-ink">
-          Reelearn
+        <Link href="/dashboard" className="text-ink">
+          <Wordmark className="h-5 w-auto" />
         </Link>
       </nav>
       <div className="hidden md:block" />
