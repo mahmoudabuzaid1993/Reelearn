@@ -514,6 +514,49 @@ pub trait EmailSender: Send + Sync {
     async fn send(&self, to: &str, subject: &str, body: &str) -> Result<String, ProviderError>;
 }
 
+pub use reelearn_api::services::push::PushMessage;
+
+/// What happened to one device's notification.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PushOutcome {
+    /// The push service took it; its reference for the delivery log.
+    Sent(String),
+    /// The device's token is dead: forget it.
+    Unregistered,
+}
+
+#[async_trait]
+pub trait PushSender: Send + Sync {
+    fn name(&self) -> &'static str;
+    /// False when no push key is set: the reminder then waits in the app, as before.
+    fn configured(&self) -> bool {
+        true
+    }
+    async fn send(
+        &self,
+        device_token: &str,
+        message: &PushMessage,
+    ) -> Result<PushOutcome, ProviderError>;
+}
+
+/// No push key: nothing is sent and nothing fails.
+pub struct NoPush;
+
+#[async_trait]
+impl PushSender for NoPush {
+    fn name(&self) -> &'static str {
+        "none"
+    }
+    fn configured(&self) -> bool {
+        false
+    }
+    async fn send(&self, _: &str, _: &PushMessage) -> Result<PushOutcome, ProviderError> {
+        Err(ProviderError::Config(
+            "push notifications are not set up".into(),
+        ))
+    }
+}
+
 // ------------------------------------------------------------------ judging (TypeSafe Jev)
 
 /// One draft as Jev sees it: the script, its source and its question.
@@ -627,6 +670,7 @@ pub struct Providers {
     pub asr: Arc<dyn Transcriber>,
     pub whatsapp: Arc<dyn WhatsAppSender>,
     pub email: Arc<dyn EmailSender>,
+    pub push: Arc<dyn PushSender>,
     pub judge: Arc<dyn Judge>,
     pub meter: Meter,
     /// Integration kind behind each slot when it is a real vendor (for unit-billed calls).
@@ -651,6 +695,7 @@ impl Providers {
             asr: Arc::new(fake::FakeAsr),
             whatsapp: Arc::new(fake::FakeWhatsApp::default()),
             email: Arc::new(fake::FakeEmail::default()),
+            push: Arc::new(fake::FakePush::default()),
             judge: Arc::new(fake::FakeJudge),
             meter: Meter::default(),
             slots: Slots::default(),
@@ -699,6 +744,7 @@ impl Providers {
             asr: Arc::new(blocked::Blocked::new("No transcription provider is set up. Add a transcription or Meta Muse key in Settings → Integrations.")),
             whatsapp: Arc::new(blocked::Blocked::new("WhatsApp is not set up")),
             email: Arc::new(blocked::Blocked::new("E-mail is not set up")),
+            push: Arc::new(NoPush),
             judge: Arc::new(blocked::Blocked::off("TypeSafe Jev is not set up")),
             meter: meter.clone(),
             slots: Slots::default(),
@@ -866,6 +912,20 @@ impl Providers {
             Err(e) if e.blocks() || !has_stand_in => {
                 p.email = Arc::new(blocked::Blocked::new(missing("E-mail", &e)));
             }
+            Err(_) => {}
+        }
+        // Push has no stand-in rule: without a key the reminder simply waits in the app.
+        match r.get("push") {
+            Ok(c) => {
+                match reelearn_api::services::push::Fcm::from_config(http.clone(), &c.config) {
+                    Ok(fcm) => p.push = Arc::new(vendors::FcmPush::new(fcm)),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "push settings are unusable; notifications are off");
+                        p.push = Arc::new(NoPush);
+                    }
+                }
+            }
+            Err(_) if !has_stand_in => p.push = Arc::new(NoPush),
             Err(_) => {}
         }
         match r.get("ai_typesafe") {

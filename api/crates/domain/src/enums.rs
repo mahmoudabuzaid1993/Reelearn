@@ -100,6 +100,11 @@ impl Channel {
     pub fn includes_whatsapp(&self) -> bool {
         matches!(self, Channel::Whatsapp | Channel::Both)
     }
+
+    /// The phone app is one of the places this reaches the person.
+    pub fn includes_app(&self) -> bool {
+        matches!(self, Channel::App | Channel::Both)
+    }
 }
 
 wire_enum!(DeliverySlot, "delivery_slot_t", {
@@ -219,7 +224,7 @@ wire_enum!(IntegrationKind, "integration_kind_t", {
     HrisJisr => "hris_jisr", HrisBayzat => "hris_bayzat", SsoEntra => "sso_entra",
     Whatsapp => "whatsapp", Teams => "teams", AiClaude => "ai_claude", AiMuse => "ai_muse",
     AiHiggsfield => "ai_higgsfield", AiVeo => "ai_veo", Voice => "voice", Asr => "asr",
-    Storage => "storage", AiTypesafe => "ai_typesafe", Email => "email",
+    Storage => "storage", AiTypesafe => "ai_typesafe", Email => "email", Push => "push",
 });
 
 impl IntegrationKind {
@@ -256,7 +261,14 @@ impl IntegrationKind {
             IntegrationKind::Teams => &["tenant_id", "client_id", "client_secret"],
             IntegrationKind::Storage => &["bucket", "access_key", "secret_key"],
             IntegrationKind::Email => &["host", "from"],
+            IntegrationKind::Push => &["project_id", "client_email", "private_key"],
         }
+    }
+
+    /// Set once for the whole platform, never per company: the phone app belongs to one
+    /// Firebase project, so there is one push key.
+    pub fn platform_only(&self) -> bool {
+        matches!(self, IntegrationKind::Push)
     }
 
     /// Whether the platform acts on this integration today. The others are planned: their keys

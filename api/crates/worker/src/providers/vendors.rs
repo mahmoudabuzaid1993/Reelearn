@@ -519,6 +519,38 @@ impl EmailSender for SmtpEmail {
     }
 }
 
+/// Push notifications through Firebase Cloud Messaging.
+pub struct FcmPush {
+    fcm: reelearn_api::services::push::Fcm,
+}
+
+impl FcmPush {
+    pub fn new(fcm: reelearn_api::services::push::Fcm) -> FcmPush {
+        FcmPush { fcm }
+    }
+}
+
+#[async_trait]
+impl PushSender for FcmPush {
+    fn name(&self) -> &'static str {
+        "fcm"
+    }
+    async fn send(
+        &self,
+        device_token: &str,
+        message: &PushMessage,
+    ) -> Result<PushOutcome, ProviderError> {
+        use reelearn_api::services::push::PushError;
+        match self.fcm.send(device_token, message).await {
+            Ok(name) => Ok(PushOutcome::Sent(name)),
+            Err(PushError::Unregistered) => Ok(PushOutcome::Unregistered),
+            Err(PushError::Temporary(m)) => Err(ProviderError::Unavailable(m)),
+            Err(PushError::Config(m)) => Err(ProviderError::Config(m)),
+            Err(PushError::Rejected(m)) => Err(ProviderError::Rejected(m)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

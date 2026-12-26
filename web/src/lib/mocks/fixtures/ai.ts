@@ -13,7 +13,9 @@ export interface MockAi {
   platformCost: number;
 }
 
-export const PROVIDERS = ["ai_claude", "ai_muse", "ai_typesafe", "ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
+export const COMPANY_PROVIDERS = ["ai_claude", "ai_muse", "ai_typesafe", "ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
+/** The platform's own list adds push, which no company holds a key for. */
+export const PROVIDERS = [...COMPANY_PROVIDERS, "push"] as const;
 
 export function freshAi(): MockAi {
   return {
@@ -34,6 +36,7 @@ function hasKey(kind: string, cfg: Record<string, unknown> | undefined) {
   if (!cfg) return false;
   if (kind === "whatsapp") return Boolean(cfg.access_token && cfg.phone_number_id);
   if (kind === "email") return Boolean(cfg.host && cfg.from);
+  if (kind === "push") return Boolean(cfg.project_id && cfg.client_email && cfg.private_key);
   if (cfg.provider === "custom") return Boolean(cfg.api_key && cfg.base_url);
   if (kind === "ai_higgsfield") return Boolean(cfg.api_key && cfg.secret);
   return Boolean(cfg.api_key);
@@ -41,7 +44,7 @@ function hasKey(kind: string, cfg: Record<string, unknown> | undefined) {
 
 export function overview(ai: MockAi): AiOverview {
   const billable = ai.platformCost * (1 + (ai.plan.markup_pct ?? 0) / 100);
-  const providers: ProviderAccess[] = PROVIDERS.map((kind) => {
+  const providers: ProviderAccess[] = COMPANY_PROVIDERS.map((kind) => {
     const company = ai.companyKeys.includes(kind);
     const platform = hasKey(kind, ai.platform[kind]);
     const allowed = (ai.plan.allowed ?? []).length === 0 || (ai.plan.allowed ?? []).includes(kind);

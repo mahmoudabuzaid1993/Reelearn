@@ -68,6 +68,7 @@ async fn list(
     tx.commit().await?;
     let out = IntegrationKind::ALL
         .iter()
+        .filter(|k| !k.platform_only())
         .map(|k| match rows.iter().find(|r| r.kind == *k) {
             Some(r) => view(&state, r),
             None => Integration {
@@ -95,6 +96,12 @@ async fn upsert(
     Json(body): Json<serde_json::Value>,
 ) -> Result<Json<Integration>, ApiError> {
     let kind = parse_kind(&kind)?;
+    if kind.platform_only() {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "{} is set once for the whole platform by Reelearn, not per company",
+            kind.as_str()
+        )));
+    }
     if !kind.available() {
         return Err(ApiError::UnprocessableEntity(format!(
             "the {} integration is not available yet, so its keys are not stored",
@@ -324,6 +331,12 @@ pub(crate) async fn probe_live(
             // A custom bridge: it must answer its health check with the key.
             http.get(format!("{}/health", base("")))
                 .bearer_auth(get("api_key"))
+        }
+        (IntegrationKind::Push, _) => {
+            return match crate::services::push::Fcm::from_config(http.clone(), map) {
+                Ok(fcm) => fcm.check().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
         }
         (IntegrationKind::Email, _) => {
             return match crate::services::email::Smtp::from_config(map) {

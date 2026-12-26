@@ -69,3 +69,7 @@ voices with the list from `GET /admin/voices`.
 - Learner profiles: a separate "Decision styles" switch and a "How they tend to decide" section on a person's profile.
 - Verified: lint and typecheck clean, vitest 18 files / 85 tests, Playwright 26 scenarios. Against the live API by hand: series list, packs page, pack create/publish/delete on the Platform tab, the profiles switches and a decision reel in the editor.
 - Not checked against the live API: installing a pack, saving a decision reel, the series editor's reorder, a filled decision style. The phone preview does not show the consequence, policy or outcome steps.
+
+## Push notifications (2026-12-25)
+
+- Platform page: a "Push notifications" key card (Firebase project ID, service account e-mail, private key) with Test. It is not offered under a company's Settings → Integrations, because the key is the platform's.

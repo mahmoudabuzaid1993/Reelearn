@@ -9,11 +9,13 @@
 //!
 //! WhatsApp goes through the `WhatsAppSender` provider; messages the business starts (codes,
 //! invites, reminders, review requests) go out as the approved template for their purpose when
-//! one is set. E-mail goes through the `EmailSender` provider (SMTP). App-only deliveries are
-//! recorded: the app shows them when it opens, and there is no push provider yet.
+//! one is set. E-mail goes through the `EmailSender` provider (SMTP). Deliveries for the app go
+//! out as push notifications through the `PushSender` provider to every device the person
+//! registered; with no push key, or no registered device, they are recorded and the app shows
+//! them when it opens.
 
 use crate::jobs::{JobError, JobOutcome};
-use crate::providers::{Notice, ProviderError};
+use crate::providers::{Notice, ProviderError, PushMessage, PushOutcome};
 use crate::Ctx;
 use chrono::Utc;
 use reelearn_api::cache::keys;
@@ -220,8 +222,125 @@ async fn send_review_request(
             let subject = format!("A reel is waiting for your sign-off: {}", reel.title);
             deliver_email(ctx, tenant_id, delivery.id, &email, &subject, &body).await
         }
-        (None, None) => mark_logged(ctx, tenant_id, delivery.id, "app").await,
+        (None, None) => {
+            let message = PushMessage {
+                title: "A reel is waiting for your sign-off".into(),
+                body: reel.title.clone(),
+                kind: "review_request".into(),
+                route: "/".into(),
+            };
+            match push_to_user(ctx, tenant_id, user_id, &message).await {
+                Ok(devices) if devices > 0 => {
+                    mark_pushed(ctx, tenant_id, delivery.id, devices).await
+                }
+                _ => mark_logged(ctx, tenant_id, delivery.id, "app").await,
+            }
+        }
     }
+}
+
+/// The notification for a scheduled delivery. `fallback` is the message written for chat, used
+/// as it is for reminders, whose wording rotates.
+fn push_copy(kind: &str, language: &str, name: &str, reels: usize, fallback: &str) -> PushMessage {
+    let (title, body) = match (kind, language) {
+        ("daily_minute", "ar") => (
+            "دقيقتك اليوم جاهزة".to_string(),
+            match reels {
+                0 => format!("{name}، حوالي دقيقة واحدة."),
+                n => format!("{name}، {n} ريل وسؤال لكل منها، حوالي دقيقة."),
+            },
+        ),
+        ("daily_minute", "ur") => (
+            "آج کی منٹ تیار ہے".to_string(),
+            match reels {
+                0 => format!("{name}، تقریباً ایک منٹ۔"),
+                n => format!("{name}، {n} ریلز، ہر ایک کے بعد ایک سوال، تقریباً ایک منٹ۔"),
+            },
+        ),
+        ("daily_minute", _) => (
+            "Today's minute is ready".to_string(),
+            match reels {
+                0 => format!("{name}, it takes about a minute."),
+                1 => format!("{name}, one reel and one question, about a minute."),
+                n => format!("{name}, {n} reels, one question each, about a minute."),
+            },
+        ),
+        ("nudge", "ar") => (
+            "دقيقتك اليوم بانتظارك".to_string(),
+            format!("{name}، ريلات قصيرة وسؤال واحد لكل منها."),
+        ),
+        ("nudge", _) => (
+            "Today's minute is still waiting".to_string(),
+            format!("{name}, a few short reels, one question each."),
+        ),
+        _ => ("Reelearn".to_string(), fallback.to_string()),
+    };
+    PushMessage {
+        title,
+        body,
+        kind: kind.to_string(),
+        route: "/play".into(),
+    }
+}
+
+/// Sends to every device the person registered and forgets the ones the push service says are
+/// gone. Returns how many devices took it; an error only when none did and something failed.
+async fn push_to_user(
+    ctx: &Ctx,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    message: &PushMessage,
+) -> Result<usize, ProviderError> {
+    let push = &ctx.providers.push;
+    if !push.configured() {
+        return Ok(0);
+    }
+    let db = |e: reelearn_db::DbError| ProviderError::Unavailable(e.to_string());
+    let mut tx = ctx.state.db.tenant_tx(tenant_id).await.map_err(db)?;
+    let tokens = users::push_tokens(tx.conn(), user_id).await.map_err(db)?;
+    tx.commit().await.map_err(db)?;
+    let mut sent = 0;
+    let mut gone = Vec::new();
+    let mut failure = None;
+    for token in &tokens {
+        match push.send(token, message).await {
+            Ok(PushOutcome::Sent(_)) => sent += 1,
+            Ok(PushOutcome::Unregistered) => gone.push(token.as_str()),
+            Err(e) => failure = Some(e),
+        }
+    }
+    if !gone.is_empty() {
+        let mut tx = ctx.state.db.tenant_tx(tenant_id).await.map_err(db)?;
+        for token in gone {
+            users::forget_push_token(tx.conn(), token)
+                .await
+                .map_err(db)?;
+        }
+        tx.commit().await.map_err(db)?;
+    }
+    match (sent, failure) {
+        (0, Some(e)) => Err(e),
+        _ => Ok(sent),
+    }
+}
+
+async fn mark_pushed(
+    ctx: &Ctx,
+    tenant_id: Uuid,
+    delivery_id: Uuid,
+    devices: usize,
+) -> Result<JobOutcome, JobError> {
+    let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+    deliveries::mark(
+        tx.conn(),
+        delivery_id,
+        DeliveryStatus::Sent,
+        Some("push"),
+        None,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(JobOutcome::done(format!("push → {devices} device(s)")))
 }
 
 async fn send_scheduled(
@@ -283,7 +402,64 @@ async fn send_scheduled(
         }
         _ => daily_minute_message(&mut tx, &user, delivery.plan_id).await?,
     };
+    // What the notification says: the same thought as the message, without "reply START".
+    let push = match kind {
+        "whatsapp_message" | "bot_reply" => None,
+        _ if !delivery.channel.includes_app() => None,
+        "daily_minute" => {
+            let reels = match delivery.plan_id {
+                Some(plan_id) => plans::items(tx.conn(), plan_id)
+                    .await?
+                    .iter()
+                    .filter(|i| i.reel_id.is_some())
+                    .count(),
+                None => 0,
+            };
+            Some(push_copy(
+                kind,
+                &user.preferred_language,
+                &user.first_name(),
+                reels,
+                &body,
+            ))
+        }
+        _ => Some(push_copy(
+            kind,
+            &user.preferred_language,
+            &user.first_name(),
+            0,
+            &body,
+        )),
+    };
     tx.commit().await?;
+    let whatsapp_too = user.phone_e164.is_some() && delivery.channel.includes_whatsapp();
+    if let Some(message) = push {
+        match push_to_user(ctx, tenant_id, user.id, &message).await {
+            Ok(0) => {}
+            Ok(devices) if !whatsapp_too => {
+                return mark_pushed(ctx, tenant_id, delivery.id, devices).await;
+            }
+            Ok(_) => {}
+            // With WhatsApp also on its way, a push problem does not hold the message back.
+            Err(e) if whatsapp_too => {
+                tracing::warn!(delivery_id = %delivery.id, error = %e, "push failed; sending by WhatsApp only");
+            }
+            Err(e) if e.is_transient() => return Err(JobError::Transient(e.to_string())),
+            Err(e) => {
+                let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+                deliveries::mark(
+                    tx.conn(),
+                    delivery.id,
+                    DeliveryStatus::Failed,
+                    None,
+                    Some(&e.to_string()),
+                )
+                .await?;
+                tx.commit().await?;
+                return Err(JobError::Permanent(e.to_string()));
+            }
+        }
+    }
     // Bot replies answer a message the person just sent, so they go as they are. Everything the
     // platform starts by itself is a notice.
     let notice = match kind {
@@ -475,7 +651,7 @@ async fn mark_logged(
     )
     .await?;
     tx.commit().await?;
-    tracing::info!(%delivery_id, channel, "delivery recorded for the app; there is no push provider");
+    tracing::info!(%delivery_id, channel, "delivery recorded for the app; no push was sent");
     Ok(JobOutcome::done(format!(
         "{channel} delivery recorded (no provider)"
     )))

@@ -102,6 +102,23 @@ class HttpApi implements ReelearnApi {
       });
 
   @override
+  Future<void> registerPushToken({
+    required String deviceId,
+    required String platform,
+    required String? token,
+  }) =>
+      _call(
+        () => _dio.put<dynamic>(
+          '/me/push-token',
+          data: {
+            'device_id': deviceId,
+            'platform': platform,
+            'push_token': token,
+          },
+        ),
+      );
+
+  @override
   Future<PrivacyStatement> getPrivacy() => _call(
         () async => PrivacyStatement.fromJson(
           _json(await _dio.get<dynamic>('/me/privacy')),

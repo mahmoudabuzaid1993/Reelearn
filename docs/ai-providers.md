@@ -17,6 +17,7 @@ platform layer above it for commercials. Code: `api/crates/domain/src/ai.rs` (ru
 | OpenAI-compatible transcription | `asr` | Transcripts (Muse transcribes when this is not set) |
 | WhatsApp Business | `whatsapp` | Sign-in codes, invites, the daily minute, reminders, bot replies |
 | E-mail (SMTP) | `email` | Sign-in codes by e-mail, review requests, invites for people without a number |
+| Firebase Cloud Messaging | `push` | Notifications on the phone: the daily minute, reminders, a manager's nudge, review requests. **One key for the whole platform**, never a company's |
 
 The company admin chooses the writer (automatic: Muse when it has a key, else Claude) and switches
 the Jev features under **Settings → AI**.
@@ -37,6 +38,7 @@ encrypted at rest and never shown again. **Test** calls the vendor with the save
 | Transcription (`asr`) | OpenAI audio transcriptions, or any service with the same API | `api_key`, `model`, `base_url` | Muse Voice Transcribe |
 | WhatsApp (`whatsapp`) | WhatsApp Business Cloud API | `phone_number_id`, `access_token`, `app_secret`, `verify_token`, `template_otp`, `template_invite`, `template_reminder`, `template_review`, `template_language` | phone sign-in and WhatsApp delivery are refused with the reason |
 | E-mail (`email`) | SMTP | `host`, `port`, `security`, `username`, `password`, `from`, `from_name` | e-mail sign-in is refused with the reason |
+| Push (`push`) | Firebase Cloud Messaging HTTP v1 | `project_id`, `client_email`, `private_key` (Platform page or `FCM_*` in the environment only) | app deliveries are recorded and shown when the app opens |
 
 In production nothing falls back to placeholder output. A step whose provider has no key fails
 with a message naming the missing key, and a sign-in code request answers 503 when its channel
@@ -65,10 +67,31 @@ that connects its own Meta app therefore needs no server change.
 and a `webhook_secret`, to put your own service in front of a vendor Reelearn has no adapter for.
 The contract is at the top of `api/crates/worker/src/providers/real.rs`.
 
+**Push notifications.** One Firebase project serves both phones (an iPhone gets its
+notifications through the APNs key uploaded to that project). Its service account is a platform
+key: set `project_id`, `client_email` and `private_key` under Platform → Platform keys, or as
+`FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` and `FCM_PRIVATE_KEY`. A company cannot set it (422) and it
+sits outside AI plans and budgets. **Test** signs in to Google and asks Firebase to validate a
+message without sending one.
+
+- The app registers its device with `PUT /me/push-token` once the person allows notifications,
+  and again when Firebase rotates the token. Reminders off, a channel other than the app, or
+  signing out removes it. A token belongs to one install: the last person to sign in on a shared
+  phone gets the reminders.
+- The worker pushes scheduled deliveries (`daily_minute`, `reminder`, `nudge`) whose channel
+  includes the app, and review requests for people with no phone or e-mail. A person on "both"
+  gets the WhatsApp message and the notification; a failed push never holds the WhatsApp one back.
+- Delivery windows, quiet hours and the reminders-per-day limit are decided before a delivery is
+  created, so push follows the same rules as WhatsApp.
+- A token Firebase reports as gone is forgotten. With no key, or no registered device, the
+  delivery is recorded as before.
+- The message carries `kind` and `route`; tapping a reminder opens the reels.
+
+Phone-side setup is in `mobile/README.md`.
+
 **Not built yet.** Microsoft Entra SSO, Jisr and Bayzat HR sync, Microsoft Teams delivery, Veo
 (Google shut the Veo models down in the Gemini API during 2026) and customer-owned storage are
-listed in the console as "Coming soon". The API refuses their keys (422). There is no push
-notification provider either: app-only deliveries are recorded and shown when the app opens.
+listed in the console as "Coming soon". The API refuses their keys (422).
 
 **Server-only secrets.** `DATABASE_URL`, `REDIS_URL`, `S3_*`, `JWT_*` and `SECRETS_KEY` stay in
 the server environment: the API needs them before it can read anything from the database.

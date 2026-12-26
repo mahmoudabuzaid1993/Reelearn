@@ -30,6 +30,7 @@ import { PacksPanel } from "./packs-panel";
 import { useToast } from "@/components/ui/toast";
 import {
   ALL_PROVIDERS,
+  PLATFORM_PROVIDERS,
   budgetShare,
   configPatch,
   draftFrom,
@@ -40,7 +41,7 @@ import {
   PRICE_FIELDS,
   UNPRICED,
   PROVIDER_FIELDS,
-  type ProviderKind,
+  type PlatformProviderKind,
 } from "@/features/ai/logic/ai";
 
 type Tab = "providers" | "companies" | "packs";
@@ -80,18 +81,18 @@ function ProvidersPanel() {
   const query = usePlatformIntegrations();
   const test = useTestPlatformIntegration();
   const { toast } = useToast();
-  const [editing, setEditing] = useState<ProviderKind | null>(null);
+  const [editing, setEditing] = useState<PlatformProviderKind | null>(null);
   if (query.isPending) return <SkeletonRows rows={7} />;
   if (query.isError) return <ErrorNotice error={query.error} onRetry={() => void query.refetch()} />;
   return (
     <Card>
       <CardHeader title={t("title")} description={t("hint")} />
       <ul className="divide-y divide-line">
-        {ALL_PROVIDERS.map((kind) => {
+        {PLATFORM_PROVIDERS.map((kind) => {
           const row: PlatformIntegration = query.data.find((r) => r.kind === kind) ?? { kind, status: "disconnected", public_config: {} };
           const tone = row.status === "connected" ? "mint" : row.status === "error" ? "coral" : "neutral";
           const config = Object.entries(row.public_config ?? {})
-            .filter(([k]) => k !== "api_key" && k !== "access_token")
+            .filter(([, v]) => v !== "••••")
             .map(([k, v]) => `${ts.has(`fields.${k}`) ? ts(`fields.${k}` as never) : k}: ${String(v)}`)
             .join(" · ");
           return (
@@ -132,7 +133,7 @@ function ProvidersPanel() {
   );
 }
 
-function PlatformKeyDialog({ kind, onClose }: { kind: ProviderKind | null; onClose: () => void }) {
+function PlatformKeyDialog({ kind, onClose }: { kind: PlatformProviderKind | null; onClose: () => void }) {
   const t = useTranslations("platform.providers");
   const ta = useTranslations("ai");
   const ts = useTranslations("settings");

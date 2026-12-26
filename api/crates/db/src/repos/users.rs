@@ -395,17 +395,101 @@ pub async fn upsert_device(
     Ok(())
 }
 
+/// Older apps send the token without naming the device: it belongs to the one seen last.
 pub async fn set_push_token(
     conn: &mut PgConnection,
     user_id: Uuid,
     token: &str,
 ) -> Result<(), DbError> {
-    sqlx::query("UPDATE devices SET push_token = $2, last_seen_at = now() WHERE user_id = $1")
+    sqlx::query("UPDATE devices SET push_token = NULL WHERE push_token = $2 AND user_id <> $1")
         .bind(user_id)
+        .bind(token)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query(
+        "UPDATE devices SET push_token = $2, push_token_at = now(), last_seen_at = now()
+         WHERE id = (SELECT id FROM devices WHERE user_id = $1 ORDER BY last_seen_at DESC LIMIT 1)",
+    )
+    .bind(user_id)
+    .bind(token)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Registers (or, with `None`, forgets) one device's push token. A token belongs to one app
+/// install, so whoever registers it takes it from anyone who had it on that phone before.
+pub async fn set_device_push_token(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    user_id: Uuid,
+    device_id: &str,
+    platform: &str,
+    token: Option<&str>,
+) -> Result<(), DbError> {
+    if let Some(token) = token {
+        sqlx::query(
+            "UPDATE devices SET push_token = NULL
+             WHERE push_token = $1 AND NOT (user_id = $2 AND device_id = $3)",
+        )
+        .bind(token)
+        .bind(user_id)
+        .bind(device_id)
+        .execute(&mut *conn)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO devices (tenant_id, user_id, device_id, platform, push_token, push_token_at)
+         VALUES ($1, $2, $3, $4, $5, CASE WHEN $5::text IS NULL THEN NULL ELSE now() END)
+         ON CONFLICT (user_id, device_id) DO UPDATE SET platform = EXCLUDED.platform,
+           push_token = EXCLUDED.push_token, push_token_at = EXCLUDED.push_token_at, last_seen_at = now()",
+    )
+    .bind(tenant_id)
+    .bind(user_id)
+    .bind(device_id)
+    .bind(platform)
+    .bind(token)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Signing out stops notifications to that device (or, with no device named, to all of them).
+pub async fn clear_push_tokens(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    device_id: Option<&str>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE devices SET push_token = NULL, push_token_at = NULL
+         WHERE user_id = $1 AND ($2::text IS NULL OR device_id = $2)",
+    )
+    .bind(user_id)
+    .bind(device_id)
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// A token the push service says is dead.
+pub async fn forget_push_token(conn: &mut PgConnection, token: &str) -> Result<(), DbError> {
+    sqlx::query("UPDATE devices SET push_token = NULL, push_token_at = NULL WHERE push_token = $1")
         .bind(token)
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// The person's devices that can be notified, newest first, each token once.
+pub async fn push_tokens(conn: &mut PgConnection, user_id: Uuid) -> Result<Vec<String>, DbError> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT push_token FROM devices WHERE user_id = $1 AND push_token IS NOT NULL
+         GROUP BY push_token ORDER BY max(last_seen_at) DESC LIMIT 5",
+    )
+    .bind(user_id)
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
 pub async fn has_devices(conn: &mut PgConnection, user_id: Uuid) -> Result<bool, DbError> {

@@ -425,6 +425,33 @@ impl EmailSender for FakeEmail {
     }
 }
 
+/// Records what would have been pushed: `(device token, message)`. A token that starts with
+/// `dead` answers as an uninstalled app does.
+#[derive(Default)]
+pub struct FakePush {
+    pub sent: Mutex<Vec<(String, PushMessage)>>,
+}
+
+#[async_trait]
+impl PushSender for FakePush {
+    fn name(&self) -> &'static str {
+        "fake-push"
+    }
+    async fn send(
+        &self,
+        device_token: &str,
+        message: &PushMessage,
+    ) -> Result<PushOutcome, ProviderError> {
+        if device_token.starts_with("dead") {
+            return Ok(PushOutcome::Unregistered);
+        }
+        if let Ok(mut s) = self.sent.lock() {
+            s.push((device_token.to_string(), message.clone()));
+        }
+        Ok(PushOutcome::Sent("fake-push".into()))
+    }
+}
+
 /// Deterministic tags: the topic, then the longest distinct words of the idea.
 fn fake_tags(topic: &str, idea: &str) -> Vec<String> {
     const STOP: [&str; 12] = [

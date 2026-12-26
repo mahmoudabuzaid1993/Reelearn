@@ -189,6 +189,25 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Me" }
+  /me/push-token:
+    put:
+      tags: [me]
+      summary: Register this device for push notifications, or stop them
+      description: "The app calls this after the person allows notifications, again whenever the push service rotates the token, and with null when notifications are switched off. A token belongs to one app install: registering it removes it from anyone who had it on that phone before. Signing out clears it."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, push_token]
+              properties:
+                device_id: { type: string, description: The same device_id the app sent when signing in }
+                platform: { type: string, enum: [ios, android, web], default: android }
+                push_token: { type: [string, "null"], description: The Firebase Cloud Messaging registration token; null to stop notifications }
+      responses:
+        "204": { description: Saved }
+        "422": { $ref: "#/components/responses/Problem" }
   /me/privacy:
     get:
       tags: [me]
@@ -1315,7 +1334,7 @@ paths:
     put:
       tags: [platform]
       summary: Set the platform's key, model, endpoint and prices for a provider (merged; null removes a field)
-      parameters: [ { name: kind, in: path, required: true, schema: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp, email] } } ]
+      parameters: [ { name: kind, in: path, required: true, schema: { type: string, enum: [ai_claude, ai_muse, ai_typesafe, ai_higgsfield, voice, asr, whatsapp, email, push] } } ]
       requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
       responses:
         "200": { description: Providers after the change, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/PlatformIntegration" } } } } }
@@ -2039,7 +2058,7 @@ components:
     DeliverySlot: { type: string, enum: [shift_start, break, shift_end] }
     ReelKind: { type: string, enum: [ai_avatar, motion, broll, podcast_cut, sme_recorded] }
     ReelStatus: { type: string, enum: [draft, in_review, approved, published, archived, rejected] }
-    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage, email] }
+    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage, email, push] }
     DeviceInfo:
       type: object
       required: [device_id, platform]

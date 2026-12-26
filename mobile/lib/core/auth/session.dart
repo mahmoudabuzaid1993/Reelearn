@@ -39,6 +39,12 @@ class SessionNotifier extends Notifier<SessionState> {
     return const SessionLoading();
   }
 
+  final List<Future<void> Function()> _beforeSignOut = [];
+
+  /// Runs [hook] at the start of every sign-out, before the server is told.
+  void onBeforeSignOut(Future<void> Function() hook) =>
+      _beforeSignOut.add(hook);
+
   TokenStore get _tokens => ref.read(tokenStoreProvider);
   KeyValueStore get _kv => ref.read(keyValueStoreProvider);
 
@@ -95,6 +101,11 @@ class SessionNotifier extends Notifier<SessionState> {
   }
 
   Future<void> signOut() async {
+    // While the session still works (push uses it to take this phone off the
+    // person's reminders).
+    for (final hook in _beforeSignOut) {
+      await hook();
+    }
     try {
       await ref.read(apiProvider).logout();
     } on AppError {

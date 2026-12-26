@@ -274,14 +274,19 @@ async fn logout(
 ) -> Result<StatusCode, ApiError> {
     let body = body.map(|Json(b)| b).unwrap_or_default();
     let mut tx = state.db.tenant_tx(user.tenant_id).await?;
+    // A signed-out device gets no more notifications.
     if body.all_devices {
         auth_repo::revoke_all_for_user(tx.conn(), user.user_id).await?;
+        users::clear_push_tokens(tx.conn(), user.user_id, None).await?;
     } else if let Some(rt) = body.refresh_token.as_deref() {
         if let Some(row) =
             auth_repo::find_refresh_token(tx.conn(), &sha256_hex(rt.trim().as_bytes())).await?
         {
             if row.user_id == user.user_id {
                 auth_repo::revoke_refresh_token(tx.conn(), row.id).await?;
+                if let Some(device) = row.device_id.as_deref() {
+                    users::clear_push_tokens(tx.conn(), user.user_id, Some(device)).await?;
+                }
             }
         }
     }

@@ -72,11 +72,13 @@ void main() {
 
   test('iOS declares the audio background mode', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
-    expect(
-      RegExp(
-        r'<key>UIBackgroundModes</key>\s*<array>\s*<string>audio</string>\s*</array>',
-      ).hasMatch(plist),
-      isTrue,
-    );
+    final modes = RegExp(
+      r'<key>UIBackgroundModes</key>\s*<array>(.*?)</array>',
+      dotAll: true,
+    ).firstMatch(plist)?.group(1);
+    expect(modes, isNotNull);
+    expect(modes, contains('<string>audio</string>'));
+    // Push notifications share the list.
+    expect(modes, contains('<string>remote-notification</string>'));
   });
 }

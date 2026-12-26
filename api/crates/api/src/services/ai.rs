@@ -22,7 +22,7 @@ use std::str::FromStr;
 use uuid::Uuid;
 
 /// Provider kinds the platform layer covers, in display order.
-pub const PROVIDER_KINDS: [&str; 8] = [
+pub const PROVIDER_KINDS: [&str; 9] = [
     "ai_claude",
     "ai_muse",
     "ai_typesafe",
@@ -31,10 +31,11 @@ pub const PROVIDER_KINDS: [&str; 8] = [
     "asr",
     "whatsapp",
     "email",
+    "push",
 ];
 
 /// Non-secret config keys a company or the platform may set besides the credentials.
-pub const OPTION_KEYS: [&str; 19] = [
+pub const OPTION_KEYS: [&str; 21] = [
     "model",
     "default_voice",
     "base_url",
@@ -51,6 +52,8 @@ pub const OPTION_KEYS: [&str; 19] = [
     "from",
     "from_name",
     "security",
+    "project_id",
+    "client_email",
     "price_input_per_mtok",
     "price_output_per_mtok",
     "price_per_call",
@@ -138,6 +141,11 @@ pub fn env_config(kind: &str) -> Map<String, Value> {
             ("from", "SMTP_FROM"),
             ("from_name", "SMTP_FROM_NAME"),
             ("security", "SMTP_SECURITY"),
+        ],
+        "push" => &[
+            ("project_id", "FCM_PROJECT_ID"),
+            ("client_email", "FCM_CLIENT_EMAIL"),
+            ("private_key", "FCM_PRIVATE_KEY"),
         ],
         _ => &[],
     };
@@ -364,13 +372,24 @@ pub async fn resolve(state: &AppState, tenant_id: Uuid) -> Result<ResolvedAi, Ap
         let plat = platform.get(kind).cloned().unwrap_or_default();
         let platform_prices =
             Prices::from_config(&Value::Object(plat.clone())).or(default_prices(kind));
-        let resolved = match resolve_source(
-            kind,
-            has_credentials(kind, &own),
-            has_credentials(kind, &plat),
-            &plan,
-            spend,
-        ) {
+        // Push is the platform's own channel: one key for every company, outside plans and
+        // budgets, and never a company's key.
+        let source = if kind == "push" {
+            if has_credentials(kind, &plat) {
+                Ok(KeySource::Platform)
+            } else {
+                Err(Unavailable::NotConfigured)
+            }
+        } else {
+            resolve_source(
+                kind,
+                has_credentials(kind, &own),
+                has_credentials(kind, &plat),
+                &plan,
+                spend,
+            )
+        };
+        let resolved = match source {
             Ok(KeySource::Company) => {
                 Ok(credential(kind, KeySource::Company, own, platform_prices))
             }
@@ -411,6 +430,8 @@ pub async fn access(state: &AppState, tenant_id: Uuid) -> Result<Vec<ProviderAcc
     let resolved = resolve(state, tenant_id).await?;
     Ok(PROVIDER_KINDS
         .iter()
+        // Platform-only channels are not a company's to choose, so its page does not list them.
+        .filter(|kind| **kind != "push")
         .map(|kind| {
             let r = resolved.get(kind);
             ProviderAccess {
@@ -569,6 +590,16 @@ mod tests {
         assert!(!has_credentials(
             "whatsapp",
             &obj(serde_json::json!({ "access_token": "t" }))
+        ));
+        assert!(has_credentials(
+            "push",
+            &obj(
+                serde_json::json!({ "project_id": "p", "client_email": "a@p.iam", "private_key": "k" })
+            )
+        ));
+        assert!(!has_credentials(
+            "push",
+            &obj(serde_json::json!({ "project_id": "p", "client_email": "a@p.iam" }))
         ));
         assert!(!has_credentials("nope", &Map::new()));
     }

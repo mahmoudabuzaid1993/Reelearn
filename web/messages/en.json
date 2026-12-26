@@ -295,7 +295,10 @@
       "password": "Password",
       "from": "From address",
       "from_name": "From name",
-      "security": "Security"
+      "security": "Security",
+      "project_id": "Firebase project ID",
+      "client_email": "Service account e-mail",
+      "private_key": "Private key"
     },
     "plannedHint": "Not available yet. Nothing to set up.",
     "hints": {
@@ -328,6 +331,11 @@
         "security": "starttls (default, port 587), tls (port 465) or none.",
         "from": "Sign-in codes and review requests come from this address.",
         "port": "Empty: chosen from the security mode."
+      },
+      "push": {
+        "project_id": "project_id in the service account file from Firebase → Project settings → Service accounts.",
+        "client_email": "client_email in the same file.",
+        "private_key": "private_key in the same file, from BEGIN to END. Paste it as it is."
       }
     }
   },
@@ -1349,7 +1357,8 @@
       "voice": "Voice",
       "asr": "Transcription",
       "whatsapp": "WhatsApp Business",
-      "email": "E-mail"
+      "email": "E-mail",
+      "push": "Push notifications (Firebase)"
     },
     "roles": {
       "ai_muse": "Writes, transcribes, makes keyframes",
@@ -1359,7 +1368,8 @@
       "voice": "Narration",
       "asr": "Transcripts",
       "whatsapp": "Sign-in codes, daily minute and reminders",
-      "email": "Sign-in codes and review requests by e-mail"
+      "email": "Sign-in codes and review requests by e-mail",
+      "push": "Sends reminders to the phone app, for every company"
     }
   },
   "quality": {

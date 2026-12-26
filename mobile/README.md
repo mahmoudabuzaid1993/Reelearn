@@ -62,6 +62,41 @@ lib/features/<auth|today|player|saved|progress|settings|team|record>/{data,domai
   (`shared_preferences`) and replayed once on reconnect.
 * Tokens live in `flutter_secure_storage`; a 401 refreshes once and retries.
 
+## Push notifications
+
+Reminders reach the phone through Firebase Cloud Messaging. The repository holds no Firebase
+files: the values are passed at build time, and a build without them runs the same, minus
+notifications.
+
+One-time setup, in the Firebase console:
+
+1. Create a project and add an Android app (`sa.reelearn.reelearn_mobile`, or whatever
+   `applicationId` the release uses) and an iOS app (`sa.reelearn.reelearnMobile`).
+2. Upload an APNs authentication key (Apple Developer → Keys) under Project settings →
+   Cloud Messaging. Without it iPhones get no token.
+3. Give the backend team the service account (Project settings → Service accounts); they
+   enter it on the console's Platform page.
+
+Build with the values from Project settings → Your apps:
+
+```sh
+flutter build ipa --release --dart-define=API_BASE=https://<api-host>/v1 \
+  --dart-define=FIREBASE_PROJECT_ID=<project> --dart-define=FIREBASE_SENDER_ID=<sender> \
+  --dart-define=FIREBASE_IOS_API_KEY=<key> --dart-define=FIREBASE_IOS_APP_ID=<app id>
+flutter build appbundle --release --dart-define=API_BASE=https://<api-host>/v1 \
+  --dart-define=FIREBASE_PROJECT_ID=<project> --dart-define=FIREBASE_SENDER_ID=<sender> \
+  --dart-define=FIREBASE_ANDROID_API_KEY=<key> --dart-define=FIREBASE_ANDROID_APP_ID=<app id>
+```
+
+* iOS: `Runner.entitlements` declares `aps-environment` as `development`. The App Store
+  profile needs the Push Notifications capability, and Xcode sets `production` when it signs
+  a distribution build. A simulator gets no token; test on a phone.
+* Android 13 and later ask for the notification permission; the plugin adds it to the manifest.
+* The app asks once, after sign-in and the welcome screens, and only when the person has
+  reminders on with the app as a channel. `lib/core/push/` holds the code.
+* The token calls (`getToken`, `onTokenRefresh`) are marked deprecated in favour of
+  registering by installation ID. Moving over is one change in the app and one on the server.
+
 ## Release signing (Android)
 
 Release builds read the upload keystore from `android/key.properties` (copy

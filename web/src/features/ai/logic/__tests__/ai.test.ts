@@ -60,3 +60,14 @@ describe("formatting", () => {
     expect(qualityTone({ status: "unavailable", needs_attention: false, flags: [] })).toBe("neutral");
   });
 });
+
+describe("push notifications", () => {
+  it("is a platform key only, with the three service account fields", async () => {
+    const { ALL_PROVIDERS, PLATFORM_PROVIDERS, PROVIDER_FIELDS, UNPRICED } = await import("../ai");
+    expect(ALL_PROVIDERS as readonly string[]).not.toContain("push");
+    expect(PLATFORM_PROVIDERS).toContain("push");
+    expect(PROVIDER_FIELDS.push.map((f) => f.name)).toEqual(["project_id", "client_email", "private_key"]);
+    expect(PROVIDER_FIELDS.push.find((f) => f.name === "private_key")?.secret).toBe(true);
+    expect(UNPRICED).toContain("push");
+  });
+});

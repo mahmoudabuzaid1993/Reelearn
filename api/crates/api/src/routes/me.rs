@@ -16,6 +16,7 @@ use reelearn_domain::ExportKind;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/me", get(get_me).patch(patch_me))
+        .route("/me/push-token", axum::routing::put(put_push_token))
         .route("/me/privacy", get(privacy))
         .route("/me/export", post(request_export))
 }
@@ -64,6 +65,51 @@ async fn patch_me(
     tx.commit().await?;
     learn::invalidate_plan_cache(&state, auth.tenant_id, auth.user_id).await;
     Ok(Json(me))
+}
+
+#[derive(serde::Deserialize)]
+struct PushTokenBody {
+    device_id: String,
+    platform: Option<String>,
+    /// The device's token from the push service; null when the person turned notifications off.
+    push_token: Option<String>,
+}
+
+/// The app registers its device for notifications after the person allows them, again whenever
+/// the push service rotates the token, and with null when they are switched off.
+async fn put_push_token(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Json(body): Json<PushTokenBody>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let device_id = body.device_id.trim();
+    if device_id.is_empty() || device_id.len() > 200 {
+        return Err(ApiError::field("device_id", "is required"));
+    }
+    let platform = body.platform.as_deref().unwrap_or("android");
+    if !matches!(platform, "ios" | "android" | "web") {
+        return Err(ApiError::field("platform", "must be ios, android or web"));
+    }
+    let token = body
+        .push_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    if token.is_some_and(|t| t.len() > 4096) {
+        return Err(ApiError::field("push_token", "is too long"));
+    }
+    let mut tx = state.db.tenant_tx(auth.tenant_id).await?;
+    users::set_device_push_token(
+        tx.conn(),
+        auth.tenant_id,
+        auth.user_id,
+        device_id,
+        platform,
+        token,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 async fn privacy(State(state): State<AppState>, auth: AuthUser) -> Result<Json<Privacy>, ApiError> {

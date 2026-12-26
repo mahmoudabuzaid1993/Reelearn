@@ -5,9 +5,13 @@ export const AI_PROVIDERS = ["ai_muse", "ai_claude", "ai_typesafe"] as const;
 /** Media and messaging providers that also resolve per company. */
 export const MEDIA_PROVIDERS = ["ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
 /** Providers billed per message by their own vendor, so they carry no price fields. */
-export const UNPRICED: readonly string[] = ["whatsapp", "email"];
+export const UNPRICED: readonly string[] = ["whatsapp", "email", "push"];
 export const ALL_PROVIDERS = [...AI_PROVIDERS, ...MEDIA_PROVIDERS] as const;
 export type ProviderKind = (typeof ALL_PROVIDERS)[number];
+/** Set once by the platform operator for every company; a company never holds its own key. */
+export const PLATFORM_ONLY_PROVIDERS = ["push"] as const;
+export const PLATFORM_PROVIDERS = [...ALL_PROVIDERS, ...PLATFORM_ONLY_PROVIDERS] as const;
+export type PlatformProviderKind = (typeof PLATFORM_PROVIDERS)[number];
 
 /** What a company admin is told about one provider. */
 export type AccessState = "company" | "platform" | "not_in_plan" | "budget_reached" | "not_configured";
@@ -84,7 +88,7 @@ export function qualityTone(q: ReelQuality | null | undefined): "mint" | "ink" |
 }
 
 /** Settings fields per provider: credentials first, then options and (optional) prices. */
-export const PROVIDER_FIELDS: Record<ProviderKind, { name: string; secret?: boolean; optional?: boolean }[]> = {
+export const PROVIDER_FIELDS: Record<PlatformProviderKind, { name: string; secret?: boolean; optional?: boolean }[]> = {
   ai_muse: [{ name: "api_key", secret: true }, { name: "model", optional: true }, { name: "base_url", optional: true }],
   ai_claude: [{ name: "api_key", secret: true }, { name: "model", optional: true }],
   ai_typesafe: [{ name: "api_key", secret: true }, { name: "model", optional: true }, { name: "base_url", optional: true }],
@@ -132,6 +136,8 @@ export const PROVIDER_FIELDS: Record<ProviderKind, { name: string; secret?: bool
     { name: "port", optional: true },
     { name: "security", optional: true },
   ],
+  // The three values come from the Firebase service account file.
+  push: [{ name: "project_id" }, { name: "client_email" }, { name: "private_key", secret: true }],
 };
 
 export const PRICE_FIELDS = ["price_input_per_mtok", "price_output_per_mtok", "price_per_call"] as const;

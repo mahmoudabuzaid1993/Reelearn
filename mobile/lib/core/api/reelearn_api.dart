@@ -106,6 +106,13 @@ abstract class ReelearnApi {
   // me
   Future<Me> getMe();
   Future<Me> patchMe(MePatch patch);
+
+  /// Registers this device for push notifications; a null [token] stops them.
+  Future<void> registerPushToken({
+    required String deviceId,
+    required String platform,
+    required String? token,
+  });
   Future<PrivacyStatement> getPrivacy();
   Future<Export> requestExport();
 

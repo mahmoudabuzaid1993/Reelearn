@@ -45,7 +45,7 @@ Legend: **T** = covered by an integration test, **U** = covered by unit tests of
 
 ## Known limits
 
-- E-mail goes out over SMTP (sign-in codes, review requests, invites). There is no push provider: app-only deliveries are recorded and shown when the app opens.
+- E-mail goes out over SMTP (sign-in codes, review requests, invites). Push goes out through Firebase Cloud Messaging when the platform key is set and the person's phone is registered; it is tested against a mock of Firebase and has not sent to a real phone yet.
 - Video (Higgsfield), voice (ElevenLabs), transcription (OpenAI-compatible), WhatsApp templates and SMTP are tested against local mocks of each vendor API and, for key checks, against the live vendors with invalid keys. None has run with a paid account yet.
 - Planned integrations whose keys are refused: Entra SSO, Jisr and Bayzat HR sync, Teams, Veo, customer-owned storage.
 - Meta Model API has no text-to-speech or video generation: narration stays on the voice provider, video is keyframe + ffmpeg.

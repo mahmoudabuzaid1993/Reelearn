@@ -184,3 +184,11 @@ Format: `table (columns) [type/partial]` — pattern it serves.
 ## 7. Row-level security
 
 `ALTER TABLE … ENABLE ROW LEVEL SECURITY` + policy `USING (tenant_id = current_setting('app.tenant_id', true)::uuid)` on every tenant table. The API role is `reelearn_app` (not superuser, not table owner), so policies apply. Migrations and the scheduler run as `reelearn_admin` with `BYPASSRLS` for cross-tenant jobs.
+
+### Push notifications (migration 0010)
+
+| Change | Holds | Notes |
+|---|---|---|
+| `integration_kind_t` gains `push` | The platform's Firebase service account | Stored only in the platform's integrations, never a company's |
+| `devices.push_token_at` | When this install's token was last registered | `devices.push_token` already existed; a partial index covers rows that have one |
+

@@ -343,6 +343,58 @@ export interface paths {
         };
         trace?: never;
     };
+    "/me/push-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register this device for push notifications, or stop them
+         * @description The app calls this after the person allows notifications, again whenever the push service rotates the token, and with null when notifications are switched off. A token belongs to one app install: registering it removes it from anyone who had it on that phone before. Signing out clears it.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description The same device_id the app sent when signing in */
+                        device_id: string;
+                        /**
+                         * @default android
+                         * @enum {string}
+                         */
+                        platform?: "ios" | "android" | "web";
+                        /** @description The Firebase Cloud Messaging registration token; null to stop notifications */
+                        push_token: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Saved */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                422: components["responses"]["Problem"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/privacy": {
         parameters: {
             query?: never;
@@ -3788,7 +3840,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp" | "email";
+                    kind: "ai_claude" | "ai_muse" | "ai_typesafe" | "ai_higgsfield" | "voice" | "asr" | "whatsapp" | "email" | "push";
                 };
                 cookie?: never;
             };
@@ -5011,7 +5063,7 @@ export interface components {
         /** @enum {string} */
         ReelStatus: "draft" | "in_review" | "approved" | "published" | "archived" | "rejected";
         /** @enum {string} */
-        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage" | "email";
+        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage" | "email" | "push";
         DeviceInfo: {
             device_id: string;
             /** @enum {string} */

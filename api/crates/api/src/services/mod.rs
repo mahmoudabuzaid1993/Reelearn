@@ -7,6 +7,7 @@ pub mod learn;
 pub mod media;
 pub mod otp;
 pub mod profiles;
+pub mod push;
 pub mod stats;
 pub mod views;
 pub mod whatsapp_bot;

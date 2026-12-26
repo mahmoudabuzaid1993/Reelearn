@@ -66,6 +66,7 @@ a code hint that said four digits (production codes have six) and "1 days" on Pr
 
 - Listen only with the phone locked, on a real iPhone and a real Android phone. iOS: the rule, the audio session and the background mode are in place, but only a device shows whether iOS keeps the sound going after the lock. Android: there is no foreground service, so the sound continues only while Android keeps the app's process running; expect it to finish the current reel in most cases and to be cut on phones with aggressive battery saving. No lock-screen controls on either platform.
 
+- Push notifications on a real phone. The app's side (asking once, registering the device, removing it on sign-out or when reminders go off, opening the reels on a tap) is covered by `push_controller_test`; a notification has never arrived on a device, because that needs a Firebase project, an APNs key and a physical phone. The Android notification icon has not been seen either.
 - Video playback with a real reel: the demo data's media files are placeholders, so the player shows no picture.
 - Camera recording (the simulator has no camera) and anything on a physical phone.
 - The Android build: this machine has no Android SDK.
@@ -74,3 +75,9 @@ a code hint that said four digits (production codes have six) and "1 days" on Pr
 ## Learning engine (2026-11-09)
 
 - Practice ("Keep going") on the same swipe stack with reason lines, pause cards and an end card; "Not for me", send to a colleague, quick-skip and rewatch signals; "Your topics" with follow, mute and the personalisation switch; tests for the controller and screens.
+
+## Push notifications (2026-12-25)
+
+- `lib/core/push/`: `PushService` (Firebase Cloud Messaging, or nothing when the build has no Firebase values) and `PushController`, which keeps `PUT /me/push-token` in step with sign-in, the welcome screens, the reminders switch, the channel and sign-out.
+- iOS: `Runner.entitlements` (`aps-environment`) and the `remote-notification` background mode. Android: a one-colour status-bar icon and its accent colour.
+- Tests: 9 in `test/core/push_controller_test.dart`.

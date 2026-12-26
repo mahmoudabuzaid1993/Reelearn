@@ -275,6 +275,20 @@ class FakeApi implements ReelearnApi {
   @override
   Future<Me> getMe() => _run(_requireUser);
 
+  /// What the app registered, newest last: `(device id, token or null)`.
+  final List<(String, String?)> pushRegistrations = [];
+
+  @override
+  Future<void> registerPushToken({
+    required String deviceId,
+    required String platform,
+    required String? token,
+  }) =>
+      _run(() {
+        _requireUser();
+        pushRegistrations.add((deviceId, token));
+      });
+
   @override
   Future<Me> patchMe(MePatch patch) => _run(() {
         final u = _requireUser();
