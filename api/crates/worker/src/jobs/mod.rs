@@ -125,8 +125,26 @@ async fn run(
         "data_export" => exports::data_export(ctx, tenant()?, &job.payload).await,
         "maintain_partitions" => crate::scheduler::maintain_partitions(ctx).await,
         "engine_hourly" => engine::engine_hourly(ctx, tenant()?).await,
+        "hris_sync" => hris_sync(ctx, tenant()?).await,
         other => Err(JobError::Permanent(format!(
             "no handler for job kind {other}"
         ))),
+    }
+}
+
+/// The daily people sync with the company's HR system.
+async fn hris_sync(ctx: &Ctx, tenant_id: uuid::Uuid) -> Result<JobOutcome, JobError> {
+    use reelearn_api::services::hris::{sync_jisr, HrisError};
+    match sync_jisr(&ctx.state, tenant_id, None).await {
+        Ok(r) => Ok(JobOutcome::done(format!(
+            "people sync: {} seen, {} added, {} updated, {} deactivated, {} skipped",
+            r.seen,
+            r.created,
+            r.updated + r.reactivated,
+            r.deactivated,
+            r.skipped.len()
+        ))),
+        Err(HrisError::Temporary(m)) => Err(JobError::Transient(m)),
+        Err(e) => Err(JobError::Permanent(e.to_string())),
     }
 }

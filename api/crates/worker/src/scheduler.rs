@@ -90,6 +90,24 @@ pub async fn tick_once(ctx: &Ctx) -> Result<(), reelearn_db::DbError> {
             .await?;
             tracing::info!(tenant = %tenant.slug, %day, "enqueued daily plan build");
         }
+        // People sync with the HR system: once a local day, for companies that connected one.
+        if reelearn_db::repos::integrations::connected_admin(
+            &mut admin,
+            tenant.id,
+            reelearn_domain::IntegrationKind::HrisJisr,
+        )
+        .await?
+            && !jobs::exists_for_day(&mut admin, tenant.id, "hris_sync", day).await?
+        {
+            jobs::enqueue(
+                &mut admin,
+                Some(tenant.id),
+                "hris_sync",
+                serde_json::json!({ "tenant_id": tenant.id, "day": day }),
+                None,
+            )
+            .await?;
+        }
     }
 
     // Learning-engine upkeep: once an hour per tenant (baselines, cohorts, reminders).

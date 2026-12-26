@@ -71,3 +71,42 @@ describe("push notifications", () => {
     expect(UNPRICED).toContain("push");
   });
 });
+
+describe("integration fields", () => {
+  it("keeps payments a platform key, outside every company list", async () => {
+    const { ALL_PROVIDERS, PLATFORM_ONLY_PROVIDERS, PLATFORM_PROVIDERS, PROVIDER_FIELDS, UNPRICED } = await import("../ai");
+    expect(PLATFORM_ONLY_PROVIDERS).toEqual(["push", "payments"]);
+    expect(ALL_PROVIDERS as readonly string[]).not.toContain("payments");
+    expect(PLATFORM_PROVIDERS).toContain("payments");
+    expect(UNPRICED).toContain("payments");
+    expect(PROVIDER_FIELDS.payments.filter((f) => f.secret).map((f) => f.name)).toEqual(["secret_key", "webhook_secret"]);
+    expect(PROVIDER_FIELDS.payments.filter((f) => !f.optional).map((f) => f.name)).toEqual(["secret_key"]);
+  });
+
+  it("asks for Veo's service account, on the platform page too", async () => {
+    const { ALL_PROVIDERS, PLATFORM_PROVIDERS, PROVIDER_FIELDS } = await import("../ai");
+    expect(PLATFORM_PROVIDERS).toContain("ai_veo");
+    // Veo is not in a company's access list, so it stays out of routing and plans.
+    expect(ALL_PROVIDERS as readonly string[]).not.toContain("ai_veo");
+    expect(PROVIDER_FIELDS.ai_veo.map((f) => f.name)).toEqual(["project_id", "client_email", "private_key", "location", "model"]);
+    expect(PROVIDER_FIELDS.ai_veo.find((f) => f.name === "private_key")?.secret).toBe(true);
+  });
+
+  it("has a form for each company integration, with its secrets marked", async () => {
+    const { COMPANY_FIELDS } = await import("../ai");
+    expect(Object.keys(COMPANY_FIELDS).sort()).toEqual(["hris_jisr", "sso_entra", "storage", "teams"]);
+    expect(COMPANY_FIELDS.sso_entra.map((f) => f.name)).toEqual(["tenant_id", "client_id", "client_secret"]);
+    expect(COMPANY_FIELDS.hris_jisr.filter((f) => f.secret).map((f) => f.name)).toEqual(["api_key", "secret"]);
+    expect(COMPANY_FIELDS.teams.filter((f) => f.optional).map((f) => f.name)).toEqual(["entity_id"]);
+    expect(COMPANY_FIELDS.storage.filter((f) => !f.optional).map((f) => f.name)).toEqual(["bucket", "access_key", "secret_key"]);
+  });
+
+  it("labels a field with the integration's own wording before the shared one", async () => {
+    const { fieldLabel } = await import("../ai");
+    const messages: Record<string, string> = { "fieldLabels.ai_veo.project_id": "Google Cloud project ID", "fields.project_id": "Firebase project ID" };
+    const t = Object.assign((key: string) => messages[key]!, { has: (key: string) => key in messages });
+    expect(fieldLabel(t as never, "ai_veo", "project_id")).toBe("Google Cloud project ID");
+    expect(fieldLabel(t as never, "push", "project_id")).toBe("Firebase project ID");
+    expect(fieldLabel(t as never, "teams", "teams_app_id")).toBe("teams app id");
+  });
+});

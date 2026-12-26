@@ -26,6 +26,9 @@ pub fn public_routes() -> Router<AppState> {
         .route("/auth/otp/request", post(otp_request))
         .route("/auth/otp/verify", post(otp_verify))
         .route("/auth/refresh", post(refresh))
+        .route("/auth/sso/start", post(sso_start))
+        .route("/auth/sso/callback", axum::routing::get(sso_callback))
+        .route("/auth/sso/exchange", post(sso_exchange))
 }
 
 pub fn private_routes() -> Router<AppState> {
@@ -203,6 +206,193 @@ async fn otp_verify(
     .await?;
     users::touch_last_seen(tx.conn(), user_id).await?;
     let user = users::get(tx.conn(), user_id).await?;
+    let issued = issue_pair(&state, &mut tx, &user, Some(&body.device.device_id)).await?;
+    tx.commit().await?;
+    Ok(Json(token_pair(issued, me)))
+}
+
+// ---------------------------------------------------------------- sign-in with Microsoft
+
+/// The company's Entra settings, when Microsoft sign-in is connected.
+async fn entra(
+    state: &AppState,
+    tenant_id: Uuid,
+) -> Result<crate::services::microsoft::Graph, ApiError> {
+    let mut tx = state.db.tenant_tx(tenant_id).await?;
+    let row = reelearn_db::repos::integrations::find(
+        tx.conn(),
+        reelearn_domain::IntegrationKind::SsoEntra,
+    )
+    .await?;
+    tx.commit().await?;
+    let config = row
+        .filter(|r| r.status == "connected")
+        .map(|r| crate::routes::settings::stored_config(state, &r))
+        .and_then(|v| v.as_object().cloned())
+        .ok_or_else(|| {
+            ApiError::NotFound("this company has not set up sign-in with Microsoft".into())
+        })?;
+    crate::services::microsoft::Graph::from_config(state.http.clone(), &config)
+        .map_err(|e| ApiError::UnprocessableEntity(e.to_string()))
+}
+
+#[derive(Deserialize)]
+struct SsoStartBody {
+    tenant_slug: String,
+    /// Where to send the person afterwards: the console's `/sso` page or `reelearn://sso`.
+    return_to: String,
+    email: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct SsoStarted {
+    authorize_url: String,
+}
+
+async fn sso_start(
+    State(state): State<AppState>,
+    Json(body): Json<SsoStartBody>,
+) -> Result<Json<SsoStarted>, ApiError> {
+    if !crate::services::sso::return_allowed(&state, &body.return_to) {
+        return Err(ApiError::field(
+            "return_to",
+            "must be the phone app or a console address this server trusts",
+        ));
+    }
+    let tenant = {
+        let mut tx = state.db.admin_tx().await?;
+        tenants::find_by_slug(&mut tx, &body.tenant_slug.trim().to_ascii_lowercase())
+            .await?
+            .ok_or_else(|| ApiError::NotFound("no company space with that code".into()))?
+    };
+    let graph = entra(&state, tenant.id).await?;
+    let authorize_url = crate::services::sso::start(
+        &state,
+        &graph,
+        tenant.id,
+        &body.return_to,
+        body.email.as_deref(),
+    )
+    .await?;
+    Ok(Json(SsoStarted { authorize_url }))
+}
+
+#[derive(Deserialize)]
+struct SsoCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+    error_description: Option<String>,
+}
+
+/// Microsoft sends the browser here. Whatever happens, the person ends up back where they
+/// started, with a ticket or with a reason in words.
+async fn sso_callback(
+    State(state): State<AppState>,
+    axum::extract::Query(q): axum::extract::Query<SsoCallbackQuery>,
+) -> axum::response::Response {
+    use crate::services::sso;
+    use axum::response::IntoResponse;
+    let Some(pending) = (match q.state.as_deref() {
+        Some(s) => sso::take_pending(&state, s).await,
+        None => None,
+    }) else {
+        // Nowhere safe to send them back to.
+        return (
+            StatusCode::BAD_REQUEST,
+            "This sign-in link has expired or was already used. Go back to Reelearn and start again.",
+        )
+            .into_response();
+    };
+    let back = |key: &str, value: &str| {
+        axum::response::Redirect::to(&sso::with_param(&pending.return_to, key, value))
+            .into_response()
+    };
+    if let Some(err) = q.error.as_deref() {
+        let why = q.error_description.as_deref().unwrap_or(err);
+        let line: String = why
+            .lines()
+            .next()
+            .unwrap_or(err)
+            .chars()
+            .take(200)
+            .collect();
+        return back("sso_error", &line);
+    }
+    let Some(code) = q.code.as_deref() else {
+        return back("sso_error", "Microsoft did not complete the sign-in");
+    };
+    let outcome: Result<Uuid, String> = async {
+        let graph = entra(&state, pending.tenant_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let email = sso::finish(&state, &graph, &pending, code).await?;
+        let mut tx = state
+            .db
+            .tenant_tx(pending.tenant_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let user = users::find_by_email(tx.conn(), &email)
+            .await
+            .map_err(|e| e.to_string())?;
+        tx.commit().await.map_err(|e| e.to_string())?;
+        let user = user.ok_or_else(|| {
+            format!("{email} is not on your company's list; ask your manager to add you")
+        })?;
+        if user.status == reelearn_domain::UserStatus::Deactivated {
+            return Err("this account has been deactivated".into());
+        }
+        Ok(user.id)
+    }
+    .await;
+    match outcome {
+        Ok(user_id) => {
+            let ticket = sso::issue_ticket(&state, pending.tenant_id, user_id).await;
+            back("sso_ticket", &ticket)
+        }
+        Err(why) => {
+            tracing::warn!(tenant_id = %pending.tenant_id, reason = %why, "Microsoft sign-in failed");
+            back("sso_error", &why)
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct SsoExchangeBody {
+    ticket: String,
+    device: DeviceInfo,
+}
+
+async fn sso_exchange(
+    State(state): State<AppState>,
+    Json(body): Json<SsoExchangeBody>,
+) -> Result<Json<TokenPair>, ApiError> {
+    let ticket = crate::services::sso::take_ticket(&state, &body.ticket)
+        .await
+        .ok_or_else(|| {
+            ApiError::BadRequest("this sign-in has expired or was already used; start again".into())
+        })?;
+    let mut tx = state.db.tenant_tx(ticket.tenant_id).await?;
+    let tenant = tenants::get(tx.conn(), ticket.tenant_id).await?;
+    let user_before = users::get(tx.conn(), ticket.user_id).await?;
+    if user_before.status == reelearn_domain::UserStatus::Deactivated {
+        return Err(ApiError::Forbidden(
+            "this account has been deactivated".into(),
+        ));
+    }
+    let me = views::me(&state, &mut tx, &user_before, &tenant).await?;
+    users::upsert_device(
+        tx.conn(),
+        ticket.tenant_id,
+        ticket.user_id,
+        &body.device.device_id,
+        &body.device.platform,
+        body.device.app_version.as_deref(),
+        body.device.push_token.as_deref(),
+    )
+    .await?;
+    users::touch_last_seen(tx.conn(), ticket.user_id).await?;
+    let user = users::get(tx.conn(), ticket.user_id).await?;
     let issued = issue_pair(&state, &mut tx, &user, Some(&body.device.device_id)).await?;
     tx.commit().await?;
     Ok(Json(token_pair(issued, me)))

@@ -242,6 +242,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sso/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begin sign-in with Microsoft (Entra ID). Returns the address to send the person to */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        tenant_slug: string;
+                        /** @description Where the person lands afterwards: a console page this server trusts, or reelearn://sso for the phone app. It receives sso_ticket or sso_error as a query parameter. */
+                        return_to: string;
+                        /** @description Optional: prefills the account at Microsoft */
+                        email?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Microsoft's sign-in address for this attempt (valid ten minutes) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            authorize_url: string;
+                        };
+                    };
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sso/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Microsoft sends the browser here. Register this address as the app's redirect URI */
+        get: {
+            parameters: {
+                query?: {
+                    code?: string;
+                    state?: string;
+                    error?: string;
+                    error_description?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Back to return_to with sso_ticket (success) or sso_error (a reason in words) */
+                303: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description The attempt expired or was already used */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sso/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn the one-time ticket from a Microsoft sign-in into a session (valid two minutes, once) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        ticket: string;
+                        device: components["schemas"]["DeviceInfo"];
+                    };
+                };
+            };
+            responses: {
+                /** @description Signed in */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TokenPair"];
+                    };
+                };
+                400: components["responses"]["Problem"];
+                403: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -3268,6 +3410,176 @@ export interface paths {
                         };
                     };
                 };
+                402: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/packs/{pack_id}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Order a priced pack. Online returns the payment page; bank transfer returns the reference to quote */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    pack_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        method: "online" | "bank_transfer";
+                        /** @description For online: the console page to come back to. It receives order=<id>. */
+                        return_url?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The order */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PackOrder"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pack-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** This company's pack orders, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Orders */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["PackOrder"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pack-orders/{order_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the payment provider whether an online order was paid, and unlock the pack if so */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    order_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The order as it stands */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PackOrder"];
+                    };
+                };
+                404: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/pack-orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an unpaid order and close its payment page */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    order_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PackOrder"];
+                    };
+                };
                 404: components["responses"]["Problem"];
                 409: components["responses"]["Problem"];
             };
@@ -3607,6 +3919,46 @@ export interface paths {
                         };
                     };
                 };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/integrations/{kind}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bring the people list in line with the HR system now (hris_jisr). The same run happens once a day */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    kind: components["schemas"]["IntegrationKind"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What the sync did */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HrisSyncReport"];
+                    };
+                };
+                422: components["responses"]["Problem"];
+                503: components["responses"]["Problem"];
             };
         };
         delete?: never;
@@ -4092,7 +4444,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a pack no company has installed */
+        /** Delete a pack no company has installed or ordered */
         delete: {
             parameters: {
                 query?: never;
@@ -4118,7 +4470,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Rename, publish or retire a pack, or open it to every company */
+        /** Rename, price, publish or retire a pack, or open it to every company */
         patch: {
             parameters: {
                 query?: never;
@@ -4137,6 +4489,8 @@ export interface paths {
                         /** @enum {string} */
                         status?: "draft" | "published" | "retired";
                         open_to_all?: boolean;
+                        /** @description Price before VAT in halalas. 0 is free; otherwise at least 100 (SAR 1). */
+                        price_halalas?: number;
                     };
                 };
             };
@@ -4197,6 +4551,135 @@ export interface paths {
             };
         };
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/pack-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every company's pack orders, newest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Orders */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: components["schemas"]["PackOrder"][];
+                            next_cursor?: string | null;
+                        };
+                    };
+                };
+                403: components["responses"]["Problem"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/pack-orders/{order_id}/mark-paid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm the money for an order is in (a bank transfer). This gives the company the pack */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    order_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description How it arrived, such as the bank's transfer reference */
+                        note?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description The order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PackOrder"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/platform/pack-orders/{order_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel an unpaid order */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    order_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description The order */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PackOrder"];
+                    };
+                };
+                403: components["responses"]["Problem"];
+                404: components["responses"]["Problem"];
+                409: components["responses"]["Problem"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4540,6 +5023,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhooks/moyasar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Moyasar reports a payment. The message only names an invoice; the result is read back from Moyasar */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Problem"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhooks/providers/{provider}": {
         parameters: {
             query?: never;
@@ -4771,6 +5295,9 @@ export interface components {
             /** @enum {string} */
             status: "draft" | "published" | "retired";
             open_to_all: boolean;
+            /** @description Price before VAT in halalas; 0 is free */
+            price_halalas: number;
+            currency: string;
             granted_to: string[];
             installs: number;
             /** Format: date-time */
@@ -4790,6 +5317,61 @@ export interface components {
             reel_count: number;
             /** Format: date-time */
             installed_at?: string | null;
+            /** @description Price before VAT in halalas; 0 is free */
+            price_halalas: number;
+            vat_halalas: number;
+            /** @description What an order for it costs */
+            total_halalas: number;
+            currency: string;
+            /** @description May be installed now: free, bought or given */
+            entitled: boolean;
+            /** @description Card payment is set up */
+            online_payment: boolean;
+            /** @description This company's unpaid order for the pack */
+            order?: components["schemas"]["PackOrder"] | null;
+        };
+        /** @description A payment request for one pack. Not a tax invoice. */
+        PackOrder: {
+            /** Format: uuid */
+            id: string;
+            /** @description The number to quote on a bank transfer */
+            reference: string;
+            /** Format: uuid */
+            pack_id: string;
+            pack_name: string;
+            /** Format: uuid */
+            tenant_id: string;
+            tenant_name: string;
+            /** @enum {string} */
+            method: "online" | "bank_transfer";
+            /** @enum {string} */
+            status: "pending" | "paid" | "cancelled" | "expired";
+            amount_halalas: number;
+            vat_halalas: number;
+            total_halalas: number;
+            currency: string;
+            /** @description Payment page of an unpaid online order */
+            checkout_url?: string | null;
+            /** @description Where to send the transfer, for an unpaid bank-transfer order */
+            bank_details?: string | null;
+            /** Format: date-time */
+            paid_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        HrisSyncReport: {
+            source: string;
+            /** @description Active employees the HR system returned */
+            seen: number;
+            created: number;
+            updated: number;
+            unchanged: number;
+            deactivated: number;
+            reactivated: number;
+            skipped: {
+                name: string;
+                reason: string;
+            }[];
         };
         /** @description Aggregates and bands only. No individual answers, no timeline. Not a performance rating. */
         LearnerProfile: {
@@ -5063,7 +5645,7 @@ export interface components {
         /** @enum {string} */
         ReelStatus: "draft" | "in_review" | "approved" | "published" | "archived" | "rejected";
         /** @enum {string} */
-        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage" | "email" | "push";
+        IntegrationKind: "hris_jisr" | "hris_bayzat" | "sso_entra" | "whatsapp" | "teams" | "ai_muse" | "ai_claude" | "ai_typesafe" | "ai_higgsfield" | "ai_veo" | "voice" | "asr" | "storage" | "email" | "push" | "payments";
         DeviceInfo: {
             device_id: string;
             /** @enum {string} */
@@ -5086,6 +5668,11 @@ export interface components {
             logo_url?: string | null;
             languages: string[];
             region?: components["schemas"]["Region"];
+            /**
+             * @description Set when people of this company may sign in with Microsoft
+             * @enum {string|null}
+             */
+            sso?: "entra" | null;
         };
         Tenant: components["schemas"]["TenantPublic"] & {
             default_language?: string;
@@ -5850,7 +6437,7 @@ export interface components {
             /** Format: date-time */
             last_sync_at?: string | null;
             last_error?: string | null;
-            /** @description False for integrations that are planned but not built (hris_jisr, hris_bayzat, sso_entra, teams, ai_veo, storage). Saving their keys answers 422. */
+            /** @description False for an integration that is planned but not built (hris_bayzat: Bayzat publishes no API). Saving its keys answers 422. push and payments are set by the platform operator only. */
             available?: boolean;
             /** @description Non-secret fields only */
             public_config?: {

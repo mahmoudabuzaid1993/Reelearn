@@ -43,6 +43,8 @@ pub struct TenantPublic {
     pub logo_url: Option<String>,
     pub languages: Vec<String>,
     pub region: Region,
+    /// `entra` when people of this company may sign in with Microsoft.
+    pub sso: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

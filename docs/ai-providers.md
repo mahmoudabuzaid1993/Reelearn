@@ -89,9 +89,64 @@ message without sending one.
 
 Phone-side setup is in `mobile/README.md`.
 
-**Not built yet.** Microsoft Entra SSO, Jisr and Bayzat HR sync, Microsoft Teams delivery, Veo
-(Google shut the Veo models down in the Gemini API during 2026) and customer-owned storage are
-listed in the console as "Coming soon". The API refuses their keys (422).
+### Company integrations beyond AI
+
+Each of these is set by a company's admin under **Settings → Integrations** and has a **Test**
+button that calls the vendor. All were built against mock servers that follow the vendors'
+documentation; none has run against a real account yet.
+
+| Integration | What it does | Settings | Vendor-side setup |
+|---|---|---|---|
+| Microsoft Entra sign-in (`sso_entra`) | People sign in with their Microsoft work account instead of a one-time code. OpenID Connect, authorization code with PKCE. The person is matched to the company's list by work e-mail; nobody is created by signing in. One-time codes keep working. | `tenant_id` (directory ID), `client_id`, `client_secret` | Register an app in Entra with the redirect URI `<PUBLIC_BASE_URL>/v1/auth/sso/callback` and the delegated scopes `openid profile email`. |
+| Jisr (`hris_jisr`) | The employee list in Jisr becomes the people list: once a day and on **Sync now**. Rules are below. | `slug` (the first part of the company's Jisr address), `api_key`, `secret` | Jisr → Settings → API Keys: generate a key and tick the employee APIs for it. |
+| Microsoft Teams (`teams`) | The daily minute, reminders and a manager's nudge arrive as a Teams activity notification for people whose delivery channel is Teams. | `tenant_id`, `client_id`, `client_secret`, `teams_app_id`, `entity_id` (optional, default `today`) | A Teams app must exist in the customer's Teams (template in `docs/teams-app/`), with `webApplicationInfo.id` set to the client ID. The Entra app needs the **application** permissions `TeamsActivity.Send`, `User.Read.All` and `TeamsAppInstallation.ReadWriteSelfForUser.All`, with admin consent. |
+| Veo (`ai_veo`) | Motion-style reels are rendered by Veo 3.1 on Google Cloud (Vertex AI); other styles keep the company's main video provider. | `project_id`, `client_email`, `private_key` (a Google Cloud service account), `location` (default `us-central1`), `model` (default `veo-3.1-fast-generate-001`) | Enable Vertex AI in the project and give the service account the Vertex AI User role. Also settable for the whole platform (`VEO_*`). |
+| Customer storage (`storage`) | The company's uploads, reels, captions and exports are written to its own S3-compatible bucket. Files made before the switch are still read from the platform's bucket. | `bucket`, `access_key`, `secret_key`, `region`, `endpoint`, `public_endpoint`, `addressing` (`virtual` for AWS-style host names) | A bucket and a key that may read, write and delete in it. **Test** writes, reads and deletes a small object. |
+| Bayzat (`hris_bayzat`) | **Not built.** Bayzat publishes no API documentation; its specification is behind a partner login. The console shows it as "Coming soon" and the API refuses its keys (422). | | Ask Bayzat for partner API access; people can be added by CSV meanwhile. |
+
+**Jisr sync rules.** A person is matched by Jisr ID, then employee number, then work e-mail,
+then phone. HR owns the name, employee number, job title, location and line manager; a role,
+language, delivery settings or group set in Reelearn is never overwritten. An e-mail or phone is
+only filled in when empty. The department becomes a group and membership is only ever added.
+Only people who came from Jisr are deactivated, only when Jisr lists them as inactive, and never
+an admin. An employee with neither a work e-mail nor a usable phone is skipped and named in the
+report. An empty answer from Jisr changes nothing. Every run is in the audit log
+(`hris.sync`). Jisr's endpoint paths (`/openapi/v1/auth`, `/openapi/v1/employees`) and field
+names come from its help centre and published third-party connectors, not from a tenant we
+could log in to. Both addresses exist and refuse made-up credentials the way the code expects
+(checked 26 December 2026), but the employee fields are unconfirmed: **check the first sync
+against the first customer's Jisr account.**
+
+**Teams limits.** Microsoft allows an app to send activity notifications only to people who
+have the Teams app installed; the platform installs it for a person on the first refusal and
+tries once more. Notifications on Teams mobile need the app allow-listed by Microsoft. A person
+is found by work e-mail, so someone without one cannot be reached.
+
+**Veo limits.** Google shut the Veo models down in the Gemini API during 2026; this uses
+Vertex AI. Clips are 4, 6 or 8 seconds and are fitted to the reel length like any other clip.
+The request shape was confirmed from Google's documentation; the fields `durationSeconds`,
+`generateAudio` and the inline `bytesBase64Encoded` answer were not confirmed and need one real
+render to prove.
+
+### Payments (`payments`), platform only
+
+Topic packs can carry a price (see `docs/formats.md`). The payment account is the platform's,
+set on **Platform → Platform keys** or in the environment, never by a company.
+
+| Setting | Meaning |
+|---|---|
+| `secret_key` (`MOYASAR_SECRET_KEY`) | Moyasar secret API key. `sk_test_…` takes no real money. Without it only bank transfer is offered. |
+| `webhook_secret` (`MOYASAR_WEBHOOK_SECRET`) | Optional. The secret set on a Moyasar webhook for `payment_paid`; events with a different one are refused. |
+| `vat_percent` (`PAYMENTS_VAT_PERCENT`) | VAT added to a pack's price. Default 15. |
+| `bank_details` (`PAYMENTS_BANK_DETAILS`) | Shown to a company that orders by bank transfer. |
+
+- Moyasar's hosted invoice page takes the card; the platform never sees one.
+- An online order is paid only after the platform reads the invoice back from Moyasar and finds
+  it paid in full in the right currency. A webhook (`POST /v1/webhooks/moyasar`), the invoice's
+  callback and the buyer's return are only reasons to look.
+- A live key works only from server addresses allowed in the Moyasar dashboard.
+- An order is a payment request, not a tax invoice. A ZATCA-compliant tax invoice has to come
+  from the seller's accounting system; nothing here issues one.
 
 **Server-only secrets.** `DATABASE_URL`, `REDIS_URL`, `S3_*`, `JWT_*` and `SECRETS_KEY` stay in
 the server environment: the API needs them before it can read anything from the database.

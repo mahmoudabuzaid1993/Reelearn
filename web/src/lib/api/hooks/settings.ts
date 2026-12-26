@@ -29,6 +29,19 @@ export function useTestIntegration() {
   });
 }
 
+/** Bring the people list in line with the HR system now. */
+export function useSyncIntegration() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (kind: IntegrationKind) => unwrap(await api.POST("/admin/integrations/{kind}/sync", { params: { path: { kind } } })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.integrations });
+      void qc.invalidateQueries({ queryKey: ["people"] });
+      void qc.invalidateQueries({ queryKey: ["groups"] });
+    },
+  });
+}
+
 export function useAudit(filters: { entity?: string; entity_id?: string }) {
   return useQuery({
     queryKey: keys.audit(filters),

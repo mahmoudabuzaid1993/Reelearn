@@ -51,6 +51,7 @@ pub struct Fcm {
     key: EncodingKey,
     base_url: String,
     token_url: String,
+    scope: String,
 }
 
 #[derive(Serialize)]
@@ -127,14 +128,25 @@ impl Fcm {
                 .map(|b| b.trim_end_matches('/').to_string())
                 .unwrap_or_else(|| FCM_BASE_URL.to_string()),
             token_url: get("token_url").unwrap_or_else(|| TOKEN_URL.to_string()),
+            scope: SCOPE.to_string(),
         })
     }
 
-    fn cache_key(&self) -> String {
-        format!("{}|{}", self.token_url, self.client_email)
+    /// The same service-account sign-in for another Google API (Veo on Google Cloud).
+    pub fn with_scope(mut self, scope: &str) -> Fcm {
+        self.scope = scope.to_string();
+        self
     }
 
-    async fn access_token(&self) -> Result<String, PushError> {
+    pub fn project_id(&self) -> &str {
+        &self.project_id
+    }
+
+    fn cache_key(&self) -> String {
+        format!("{}|{}|{}", self.token_url, self.client_email, self.scope)
+    }
+
+    pub async fn access_token(&self) -> Result<String, PushError> {
         if let Ok(map) = tokens().lock() {
             if let Some((token, until)) = map.get(&self.cache_key()) {
                 if Instant::now() < *until {
@@ -147,7 +159,7 @@ impl Fcm {
             &Header::new(Algorithm::RS256),
             &Assertion {
                 iss: &self.client_email,
-                scope: SCOPE,
+                scope: &self.scope,
                 aud: &self.token_url,
                 iat: now,
                 exp: now + 3600,

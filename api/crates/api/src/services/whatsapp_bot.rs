@@ -199,11 +199,8 @@ pub async fn handle(
                     body.push('\n');
                     body.push_str(e);
                 }
-                body.push_str(&t(
-                    lang,
-                    &format!("\nComes back on {}.", outcome.next_due_on),
-                    &format!("\nيعود يوم {}.", outcome.next_due_on),
-                ));
+                body.push('\n');
+                body.push_str(&return_day(lang, ctx.today, outcome.next_due_on));
                 if outcome.plan_status == "done" {
                     let plan = learn::build_today(state, tx, ctx).await?;
                     body.push_str("\n\n");
@@ -246,6 +243,74 @@ fn question_text(item: &DailyPlanItem) -> String {
         s.push_str(&format!("\n{}) {}", o.key, o.text));
     }
     s
+}
+
+/// When the question returns, as a colleague would say it: tomorrow, then the weekday for the
+/// rest of the week, then the date.
+fn return_day(lang: &str, today: chrono::NaiveDate, due: chrono::NaiveDate) -> String {
+    use chrono::Datelike;
+    const EN_DAYS: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    const AR_DAYS: [&str; 7] = [
+        "الاثنين",
+        "الثلاثاء",
+        "الأربعاء",
+        "الخميس",
+        "الجمعة",
+        "السبت",
+        "الأحد",
+    ];
+    const EN_MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const AR_MONTHS: [&str; 12] = [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ];
+    let days = (due - today).num_days();
+    let wd = due.weekday().num_days_from_monday() as usize;
+    let m = due.month0() as usize;
+    match days {
+        1 => t(lang, "Comes back tomorrow.", "يعود غدًا."),
+        2..=6 => t(
+            lang,
+            &format!("Comes back on {}.", EN_DAYS[wd]),
+            &format!("يعود يوم {}.", AR_DAYS[wd]),
+        ),
+        _ => t(
+            lang,
+            &format!("Comes back on {} {}.", due.day(), EN_MONTHS[m]),
+            &format!("يعود في {} {}.", due.day(), AR_MONTHS[m]),
+        ),
+    }
 }
 
 fn done_line(lang: &str, plan: &DailyPlan) -> String {
@@ -295,6 +360,31 @@ pub async fn queue_replies(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_return_day_is_said_in_words() {
+        let d = |s: &str| s.parse::<chrono::NaiveDate>().unwrap();
+        // 2026-12-26 is a Saturday.
+        let today = d("2026-12-26");
+        assert_eq!(
+            return_day("en", today, d("2026-12-27")),
+            "Comes back tomorrow."
+        );
+        assert_eq!(return_day("ar", today, d("2026-12-27")), "يعود غدًا.");
+        assert_eq!(
+            return_day("en", today, d("2026-12-29")),
+            "Comes back on Tuesday."
+        );
+        assert_eq!(
+            return_day("ar", today, d("2026-12-29")),
+            "يعود يوم الثلاثاء."
+        );
+        assert_eq!(
+            return_day("en", today, d("2027-01-09")),
+            "Comes back on 9 January."
+        );
+        assert_eq!(return_day("ar", today, d("2027-01-09")), "يعود في 9 يناير.");
+    }
 
     #[test]
     fn commands_parse_in_both_languages() {

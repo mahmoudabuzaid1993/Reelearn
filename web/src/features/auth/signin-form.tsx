@@ -3,9 +3,9 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
-import { useRequestOtp, useVerifyOtp } from "@/lib/api/hooks/auth";
+import { useRequestOtp, useStartSso, useTenantLookup, useVerifyOtp } from "@/lib/api/hooks/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { ErrorNotice } from "@/components/ui/error-notice";
@@ -32,6 +32,22 @@ export function SignInForm({ initialSlug = "alwadi", initialChallengeId }: { ini
 
   const form = useForm<SignInInput>({ resolver: zodResolver(signInSchema), defaultValues: { tenant_slug: initialSlug, email: "" } });
   const otpForm = useForm<OtpInput>({ resolver: zodResolver(otpSchema), defaultValues: { code: "" } });
+
+  // The company decides whether its people may sign in with Microsoft; ask once the code stops changing.
+  const typedSlug = form.watch("tenant_slug");
+  const [slug, setSlug] = useState(initialSlug);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlug(typedSlug), 350);
+    return () => window.clearTimeout(timer);
+  }, [typedSlug]);
+  const lookup = useTenantLookup(slug);
+  const startSso = useStartSso();
+  const microsoft = lookup.data?.sso === "entra" && slug === typedSlug;
+  const onMicrosoft = async () => {
+    const email = form.getValues("email").trim();
+    const res = await startSso.mutateAsync({ tenant_slug: slug.trim().toLowerCase(), return_to: `${window.location.origin}/sso`, ...(email ? { email } : {}) });
+    window.location.assign(res.authorize_url);
+  };
 
   const onRequest = form.handleSubmit(async (values) => {
     const res = await requestOtp.mutateAsync({ tenant_slug: values.tenant_slug, email: values.email });
@@ -67,6 +83,15 @@ export function SignInForm({ initialSlug = "alwadi", initialChallengeId }: { ini
             <Button type="submit" variant="primary" loading={requestOtp.isPending}>
               {t("sendCode")}
             </Button>
+            {microsoft ? (
+              <>
+                <p className="text-center text-xs uppercase tracking-wide text-slate">{t("or")}</p>
+                <Button type="button" loading={startSso.isPending} onClick={() => void onMicrosoft().catch(() => undefined)}>
+                  {t("microsoft")}
+                </Button>
+                {startSso.error ? <ErrorNotice error={startSso.error} /> : null}
+              </>
+            ) : null}
             {isMockMode() ? <p className="text-xs text-slate">{t("mockHint")}</p> : null}
           </form>
         ) : (

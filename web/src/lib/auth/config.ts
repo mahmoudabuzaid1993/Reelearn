@@ -1,5 +1,5 @@
 export const REFRESH_COOKIE = process.env.REELEARN_REFRESH_COOKIE ?? "rl_refresh";
-export const PUBLIC_PATHS = ["/signin", "/signup"] as const;
+export const PUBLIC_PATHS = ["/signin", "/signup", "/sso"] as const;
 export const DEFAULT_AFTER_SIGNIN = "/dashboard";
 
 export function isMockMode(): boolean {

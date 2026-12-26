@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { API_BASE } from "@/lib/api/client";
 import { useMemo, useState } from "react";
 import { fieldHint } from "@/features/settings/field-hint";
 import {
@@ -40,6 +41,7 @@ import {
   planFromDraft,
   PRICE_FIELDS,
   UNPRICED,
+  fieldLabel,
   PROVIDER_FIELDS,
   type PlatformProviderKind,
 } from "@/features/ai/logic/ai";
@@ -93,7 +95,7 @@ function ProvidersPanel() {
           const tone = row.status === "connected" ? "mint" : row.status === "error" ? "coral" : "neutral";
           const config = Object.entries(row.public_config ?? {})
             .filter(([, v]) => v !== "••••")
-            .map(([k, v]) => `${ts.has(`fields.${k}`) ? ts(`fields.${k}` as never) : k}: ${String(v)}`)
+            .map(([k, v]) => `${fieldLabel(ts, kind, k)}: ${String(v)}`)
             .join(" · ");
           return (
             <li key={kind} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" data-testid={`platform-${kind}`}>
@@ -149,7 +151,7 @@ function PlatformKeyDialog({ kind, onClose }: { kind: PlatformProviderKind | nul
   };
   const prices = UNPRICED.includes(kind) ? [] : PRICE_FIELDS.filter((p) => kind !== "ai_typesafe" || p !== "price_per_call");
   const field = (name: string, secret?: boolean, optional?: boolean) => (
-    <Field key={name} label={optional ? `${ts(`fields.${name}` as never)} (${ts("fields.optional")})` : ts(`fields.${name}` as never)}>
+    <Field key={name} label={optional ? `${fieldLabel(ts, kind, name)} (${ts("fields.optional")})` : fieldLabel(ts, kind, name)}>
       {({ id }) => (
         <>
           <Input
@@ -199,6 +201,11 @@ function PlatformKeyDialog({ kind, onClose }: { kind: PlatformProviderKind | nul
       }
     >
       <div className="flex flex-col gap-3">
+        {kind === "payments" ? (
+          <p className="rounded-[10px] bg-paper px-3 py-2 text-[13px] text-slate" data-testid="platform-note" dir="auto">
+            {ts("notes.payments", { url: `${API_BASE}/webhooks/moyasar` })}
+          </p>
+        ) : null}
         {PROVIDER_FIELDS[kind].map((f) => field(f.name, f.secret, f.optional))}
         {prices.length ? (
           <fieldset className="flex flex-col gap-3 border-t border-line pt-3">

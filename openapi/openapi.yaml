@@ -150,6 +150,67 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TokenPair" }
         "401": { $ref: "#/components/responses/Problem" }
+  /auth/sso/start:
+    post:
+      tags: [auth]
+      security: []
+      summary: Begin sign-in with Microsoft (Entra ID). Returns the address to send the person to
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_slug, return_to]
+              properties:
+                tenant_slug: { type: string }
+                return_to: { type: string, description: "Where the person lands afterwards: a console page this server trusts, or reelearn://sso for the phone app. It receives sso_ticket or sso_error as a query parameter." }
+                email: { type: string, description: "Optional: prefills the account at Microsoft" }
+      responses:
+        "200":
+          description: Microsoft's sign-in address for this attempt (valid ten minutes)
+          content:
+            application/json:
+              schema: { type: object, required: [authorize_url], properties: { authorize_url: { type: string } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /auth/sso/callback:
+    get:
+      tags: [auth]
+      security: []
+      summary: Microsoft sends the browser here. Register this address as the app's redirect URI
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+        - { name: error_description, in: query, schema: { type: string } }
+      responses:
+        "303": { description: "Back to return_to with sso_ticket (success) or sso_error (a reason in words)" }
+        "400": { description: The attempt expired or was already used }
+  /auth/sso/exchange:
+    post:
+      tags: [auth]
+      security: []
+      summary: Turn the one-time ticket from a Microsoft sign-in into a session (valid two minutes, once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket, device]
+              properties:
+                ticket: { type: string }
+                device: { $ref: "#/components/schemas/DeviceInfo" }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
   /auth/logout:
     post:
       tags: [auth]
@@ -1213,6 +1274,55 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [pack_id, topics, reels, series], properties: { pack_id: { type: string, format: uuid }, topics: { type: integer }, reels: { type: integer }, series: { type: integer } } }
+        "402": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /admin/packs/{pack_id}/orders:
+    post:
+      tags: [reels]
+      summary: Order a priced pack. Online returns the payment page; bank transfer returns the reference to quote
+      parameters: [ { name: pack_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method]
+              properties:
+                method: { type: string, enum: [online, bank_transfer] }
+                return_url: { type: string, description: "For online: the console page to come back to. It receives order=<id>." }
+      responses:
+        "201": { description: The order, content: { application/json: { schema: { $ref: "#/components/schemas/PackOrder" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /admin/pack-orders:
+    get:
+      tags: [reels]
+      summary: This company's pack orders, newest first
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/PackOrder" } }, next_cursor: { type: [string, "null"] } } }
+  /admin/pack-orders/{order_id}/refresh:
+    post:
+      tags: [reels]
+      summary: Ask the payment provider whether an online order was paid, and unlock the pack if so
+      parameters: [ { name: order_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: The order as it stands, content: { application/json: { schema: { $ref: "#/components/schemas/PackOrder" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /admin/pack-orders/{order_id}/cancel:
+    post:
+      tags: [reels]
+      summary: Cancel an unpaid order and close its payment page
+      parameters: [ { name: order_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: The order, content: { application/json: { schema: { $ref: "#/components/schemas/PackOrder" } } } }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }
   /admin/reports/overview:
@@ -1289,6 +1399,15 @@ paths:
       parameters: [ { name: kind, in: path, required: true, schema: { $ref: "#/components/schemas/IntegrationKind" } } ]
       responses:
         "200": { description: Result, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean }, message: { type: string } } } } } }
+  /admin/integrations/{kind}/sync:
+    post:
+      tags: [settings]
+      summary: Bring the people list in line with the HR system now (hris_jisr). The same run happens once a day
+      parameters: [ { name: kind, in: path, required: true, schema: { $ref: "#/components/schemas/IntegrationKind" } } ]
+      responses:
+        "200": { description: What the sync did, content: { application/json: { schema: { $ref: "#/components/schemas/HrisSyncReport" } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /admin/ai:
     get:
       tags: [ai]
@@ -1407,7 +1526,7 @@ paths:
     parameters: [ { name: pack_id, in: path, required: true, schema: { type: string, format: uuid } } ]
     patch:
       tags: [platform]
-      summary: Rename, publish or retire a pack, or open it to every company
+      summary: Rename, price, publish or retire a pack, or open it to every company
       requestBody:
         required: true
         content:
@@ -1420,6 +1539,7 @@ paths:
                 description: { type: string }
                 status: { type: string, enum: [draft, published, retired] }
                 open_to_all: { type: boolean }
+                price_halalas: { type: integer, minimum: 0, description: "Price before VAT in halalas. 0 is free; otherwise at least 100 (SAR 1)." }
       responses:
         "200": { description: Pack, content: { application/json: { schema: { $ref: "#/components/schemas/Pack" } } } }
         "403": { $ref: "#/components/responses/Problem" }
@@ -1427,7 +1547,7 @@ paths:
         "422": { $ref: "#/components/responses/Problem" }
     delete:
       tags: [platform]
-      summary: Delete a pack no company has installed
+      summary: Delete a pack no company has installed or ordered
       responses:
         "204": { description: Deleted }
         "403": { $ref: "#/components/responses/Problem" }
@@ -1447,6 +1567,41 @@ paths:
         "200": { description: Pack, content: { application/json: { schema: { $ref: "#/components/schemas/Pack" } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
+  /platform/pack-orders:
+    get:
+      tags: [platform]
+      summary: Every company's pack orders, newest first
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema: { type: object, required: [items], properties: { items: { type: array, items: { $ref: "#/components/schemas/PackOrder" } }, next_cursor: { type: [string, "null"] } } }
+        "403": { $ref: "#/components/responses/Problem" }
+  /platform/pack-orders/{order_id}/mark-paid:
+    post:
+      tags: [platform]
+      summary: Confirm the money for an order is in (a bank transfer). This gives the company the pack
+      parameters: [ { name: order_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { note: { type: string, description: "How it arrived, such as the bank's transfer reference" } } }
+      responses:
+        "200": { description: The order, content: { application/json: { schema: { $ref: "#/components/schemas/PackOrder" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /platform/pack-orders/{order_id}/cancel:
+    post:
+      tags: [platform]
+      summary: Cancel an unpaid order
+      parameters: [ { name: order_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: The order, content: { application/json: { schema: { $ref: "#/components/schemas/PackOrder" } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
   /platform/usage.csv:
     get:
       tags: [platform]
@@ -1554,6 +1709,18 @@ paths:
       security: []
       summary: Inbound WhatsApp messages and delivery receipts (signature-verified)
       responses: { "200": { description: Accepted } }
+  /webhooks/moyasar:
+    post:
+      tags: [webhooks]
+      security: []
+      summary: Moyasar reports a payment. The message only names an invoice; the result is read back from Moyasar
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Accepted }
+        "401": { $ref: "#/components/responses/Problem" }
   /webhooks/providers/{provider}:
     post:
       tags: [webhooks]
@@ -1756,7 +1923,7 @@ components:
               done: { type: boolean }
     Pack:
       type: object
-      required: [id, slug, name, languages, topic_count, reel_count, status, open_to_all, granted_to, installs, created_at, updated_at]
+      required: [id, slug, name, languages, topic_count, reel_count, status, open_to_all, price_halalas, currency, granted_to, installs, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
@@ -1768,13 +1935,15 @@ components:
         reel_count: { type: integer }
         status: { type: string, enum: [draft, published, retired] }
         open_to_all: { type: boolean }
+        price_halalas: { type: integer, description: "Price before VAT in halalas; 0 is free" }
+        currency: { type: string }
         granted_to: { type: array, items: { type: string, format: uuid } }
         installs: { type: integer }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     AvailablePack:
       type: object
-      required: [id, slug, name, languages, topic_count, reel_count]
+      required: [id, slug, name, languages, topic_count, reel_count, price_halalas, vat_halalas, total_halalas, currency, entitled, online_payment]
       properties:
         id: { type: string, format: uuid }
         slug: { type: string }
@@ -1785,6 +1954,46 @@ components:
         topic_count: { type: integer }
         reel_count: { type: integer }
         installed_at: { type: [string, "null"], format: date-time }
+        price_halalas: { type: integer, description: "Price before VAT in halalas; 0 is free" }
+        vat_halalas: { type: integer }
+        total_halalas: { type: integer, description: "What an order for it costs" }
+        currency: { type: string }
+        entitled: { type: boolean, description: "May be installed now: free, bought or given" }
+        online_payment: { type: boolean, description: "Card payment is set up" }
+        order: { oneOf: [ { $ref: "#/components/schemas/PackOrder" }, { type: "null" } ], description: "This company's unpaid order for the pack" }
+    PackOrder:
+      type: object
+      description: A payment request for one pack. Not a tax invoice.
+      required: [id, reference, pack_id, pack_name, tenant_id, tenant_name, method, status, amount_halalas, vat_halalas, total_halalas, currency, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        reference: { type: string, description: "The number to quote on a bank transfer" }
+        pack_id: { type: string, format: uuid }
+        pack_name: { type: string }
+        tenant_id: { type: string, format: uuid }
+        tenant_name: { type: string }
+        method: { type: string, enum: [online, bank_transfer] }
+        status: { type: string, enum: [pending, paid, cancelled, expired] }
+        amount_halalas: { type: integer }
+        vat_halalas: { type: integer }
+        total_halalas: { type: integer }
+        currency: { type: string }
+        checkout_url: { type: [string, "null"], description: "Payment page of an unpaid online order" }
+        bank_details: { type: [string, "null"], description: "Where to send the transfer, for an unpaid bank-transfer order" }
+        paid_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    HrisSyncReport:
+      type: object
+      required: [source, seen, created, updated, unchanged, deactivated, reactivated, skipped]
+      properties:
+        source: { type: string }
+        seen: { type: integer, description: "Active employees the HR system returned" }
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        deactivated: { type: integer }
+        reactivated: { type: integer }
+        skipped: { type: array, items: { type: object, required: [name, reason], properties: { name: { type: string }, reason: { type: string } } } }
     LearnerProfile:
       type: object
       required: [person, visible_to_company, personalized, evidence, engagement, interests, tags, length, style, rhythm, traits, mastery, suggestions, decision_style_visible_to_company]
@@ -2058,7 +2267,7 @@ components:
     DeliverySlot: { type: string, enum: [shift_start, break, shift_end] }
     ReelKind: { type: string, enum: [ai_avatar, motion, broll, podcast_cut, sme_recorded] }
     ReelStatus: { type: string, enum: [draft, in_review, approved, published, archived, rejected] }
-    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage, email, push] }
+    IntegrationKind: { type: string, enum: [hris_jisr, hris_bayzat, sso_entra, whatsapp, teams, ai_muse, ai_claude, ai_typesafe, ai_higgsfield, ai_veo, voice, asr, storage, email, push, payments] }
     DeviceInfo:
       type: object
       required: [device_id, platform]
@@ -2085,6 +2294,7 @@ components:
         logo_url: { type: [string, "null"] }
         languages: { type: array, items: { type: string } }
         region: { $ref: "#/components/schemas/Region" }
+        sso: { type: [string, "null"], enum: [entra, null], description: "Set when people of this company may sign in with Microsoft" }
     Tenant:
       allOf:
         - $ref: "#/components/schemas/TenantPublic"
@@ -2739,7 +2949,7 @@ components:
         status: { type: string, enum: [disconnected, connected, error] }
         last_sync_at: { type: [string, "null"], format: date-time }
         last_error: { type: [string, "null"] }
-        available: { type: boolean, description: "False for integrations that are planned but not built (hris_jisr, hris_bayzat, sso_entra, teams, ai_veo, storage). Saving their keys answers 422." }
+        available: { type: boolean, description: "False for an integration that is planned but not built (hris_bayzat: Bayzat publishes no API). Saving its keys answers 422. push and payments are set by the platform operator only." }
         public_config: { type: object, additionalProperties: true, description: "Non-secret fields only" }
     AuditEntry:
       type: object

@@ -271,6 +271,14 @@ class AppLocalizationsAr extends AppLocalizations {
   String get notQuite => 'ليس تمامًا.';
 
   @override
+  String get comesBackTomorrow => 'يعود غدًا';
+
+  @override
+  String comesBackOnDay(String day) {
+    return 'يعود يوم $day';
+  }
+
+  @override
   String comesBackOn(String date) {
     return 'يعود في $date';
   }

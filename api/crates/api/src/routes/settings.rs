@@ -19,6 +19,7 @@ pub fn routes() -> Router<AppState> {
         .route("/admin/integrations", get(list))
         .route("/admin/integrations/{kind}", put(upsert))
         .route("/admin/integrations/{kind}/test", axum::routing::post(test))
+        .route("/admin/integrations/{kind}/sync", axum::routing::post(sync))
         .route("/admin/ai", get(ai_get).put(ai_put))
         .route("/admin/ai/usage", get(ai_usage))
         .route("/admin/voices", get(voices))
@@ -146,6 +147,9 @@ async fn upsert(
         .encrypt_json(&serde_json::Value::Object(merged))
         .map_err(ApiError::internal)?;
     let row = integrations::upsert(tx.conn(), auth.tenant_id, kind, status, &blob).await?;
+    if kind == IntegrationKind::Storage {
+        state.tenant_storage.forget(auth.tenant_id);
+    }
     let keys: Vec<&String> = incoming.keys().collect();
     record_audit(
         &mut tx,
@@ -231,6 +235,27 @@ async fn test(
     };
     tx.commit().await?;
     Ok(Json(result))
+}
+
+/// Bring the people list in line with the HR system now. The same run happens once a day.
+async fn sync(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(kind): Path<String>,
+) -> Result<Json<crate::services::hris::SyncReport>, ApiError> {
+    use crate::services::hris::HrisError;
+    let kind = parse_kind(&kind)?;
+    if kind != IntegrationKind::HrisJisr {
+        return Err(ApiError::UnprocessableEntity(format!(
+            "{} has nothing to sync",
+            kind.as_str()
+        )));
+    }
+    match crate::services::hris::sync_jisr(&state, auth.tenant_id, Some(auth.user_id)).await {
+        Ok(report) => Ok(Json(report)),
+        Err(HrisError::Temporary(m)) => Err(ApiError::ServiceUnavailable(m)),
+        Err(e) => Err(ApiError::UnprocessableEntity(e.to_string())),
+    }
 }
 
 pub(crate) fn accepted_message(state: &AppState) -> &'static str {
@@ -336,6 +361,58 @@ pub(crate) async fn probe_live(
             return match crate::services::push::Fcm::from_config(http.clone(), map) {
                 Ok(fcm) => fcm.check().await.err().map(|e| e.to_string()),
                 Err(e) => Some(e.to_string()),
+            };
+        }
+        (IntegrationKind::Payments, _) => {
+            return match crate::services::payments::Moyasar::from_config(http.clone(), map) {
+                Ok(m) => m.check().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+        }
+        (IntegrationKind::HrisJisr, _) => {
+            return match crate::services::hris::Jisr::from_config(http.clone(), map) {
+                Ok(j) => j.check().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+        }
+        (IntegrationKind::SsoEntra, _) => {
+            // A client-credentials sign-in proves the directory, the client ID and the secret,
+            // which are exactly what the sign-in flow uses.
+            return match crate::services::microsoft::Graph::from_config(http.clone(), map) {
+                Ok(g) => g.app_token().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+        }
+        (IntegrationKind::Teams, _) => {
+            return match crate::services::microsoft::Graph::from_config(http.clone(), map) {
+                Ok(g) => g.check_directory().await.err().map(|e| e.to_string()),
+                Err(e) => Some(e.to_string()),
+            };
+        }
+        (IntegrationKind::AiVeo, _) => {
+            // Sign in as the service account, then ask Google Cloud for the model: that proves
+            // the key, the project's access to Vertex AI and the model name in one call.
+            let client = match crate::services::push::Fcm::from_config(http.clone(), map) {
+                Ok(c) => c.with_scope(crate::services::veo::SCOPE),
+                Err(e) => return Some(e.to_string()),
+            };
+            let token = match client.access_token().await {
+                Ok(t) => t,
+                Err(e) => return Some(e.to_string()),
+            };
+            also_ok = &[];
+            let location = crate::services::veo::location(map);
+            let model = crate::services::veo::model(map);
+            http.get(format!(
+                "{}/v1/publishers/google/models/{model}",
+                crate::services::veo::base_url(map, &location)
+            ))
+            .bearer_auth(token)
+        }
+        (IntegrationKind::Storage, _) => {
+            return match crate::services::storage::from_config(map) {
+                Ok(s) => crate::services::storage::check(http, &s).await.err(),
+                Err(e) => Some(e),
             };
         }
         (IntegrationKind::Email, _) => {

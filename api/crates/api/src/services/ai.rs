@@ -22,20 +22,25 @@ use std::str::FromStr;
 use uuid::Uuid;
 
 /// Provider kinds the platform layer covers, in display order.
-pub const PROVIDER_KINDS: [&str; 9] = [
+pub const PROVIDER_KINDS: [&str; 11] = [
     "ai_claude",
     "ai_muse",
     "ai_typesafe",
     "ai_higgsfield",
+    "ai_veo",
     "voice",
     "asr",
     "whatsapp",
     "email",
     "push",
+    "payments",
 ];
 
 /// Non-secret config keys a company or the platform may set besides the credentials.
-pub const OPTION_KEYS: [&str; 21] = [
+pub const OPTION_KEYS: [&str; 24] = [
+    "vat_percent",
+    "bank_details",
+    "location",
     "model",
     "default_voice",
     "base_url",
@@ -107,6 +112,13 @@ pub fn env_config(kind: &str) -> Map<String, Value> {
             ("model", "VIDEO_MODEL"),
             ("webhook_secret", "PROVIDER_WEBHOOK_SECRET"),
         ],
+        "ai_veo" => &[
+            ("project_id", "VEO_PROJECT_ID"),
+            ("client_email", "VEO_CLIENT_EMAIL"),
+            ("private_key", "VEO_PRIVATE_KEY"),
+            ("location", "VEO_LOCATION"),
+            ("model", "VEO_MODEL"),
+        ],
         "voice" => &[
             ("api_key", "VOICE_API_KEY"),
             ("base_url", "VOICE_API_URL"),
@@ -141,6 +153,12 @@ pub fn env_config(kind: &str) -> Map<String, Value> {
             ("from", "SMTP_FROM"),
             ("from_name", "SMTP_FROM_NAME"),
             ("security", "SMTP_SECURITY"),
+        ],
+        "payments" => &[
+            ("secret_key", "MOYASAR_SECRET_KEY"),
+            ("webhook_secret", "MOYASAR_WEBHOOK_SECRET"),
+            ("vat_percent", "PAYMENTS_VAT_PERCENT"),
+            ("bank_details", "PAYMENTS_BANK_DETAILS"),
         ],
         "push" => &[
             ("project_id", "FCM_PROJECT_ID"),
@@ -374,7 +392,7 @@ pub async fn resolve(state: &AppState, tenant_id: Uuid) -> Result<ResolvedAi, Ap
             Prices::from_config(&Value::Object(plat.clone())).or(default_prices(kind));
         // Push is the platform's own channel: one key for every company, outside plans and
         // budgets, and never a company's key.
-        let source = if kind == "push" {
+        let source = if kind == "push" || kind == "payments" {
             if has_credentials(kind, &plat) {
                 Ok(KeySource::Platform)
             } else {
@@ -431,7 +449,8 @@ pub async fn access(state: &AppState, tenant_id: Uuid) -> Result<Vec<ProviderAcc
     Ok(PROVIDER_KINDS
         .iter()
         // Platform-only channels are not a company's to choose, so its page does not list them.
-        .filter(|kind| **kind != "push")
+        // Veo has no routing choice either: it renders motion-style reels whenever it has a key.
+        .filter(|kind| !matches!(**kind, "push" | "payments" | "ai_veo"))
         .map(|kind| {
             let r = resolved.get(kind);
             ProviderAccess {

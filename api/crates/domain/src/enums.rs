@@ -225,6 +225,7 @@ wire_enum!(IntegrationKind, "integration_kind_t", {
     Whatsapp => "whatsapp", Teams => "teams", AiClaude => "ai_claude", AiMuse => "ai_muse",
     AiHiggsfield => "ai_higgsfield", AiVeo => "ai_veo", Voice => "voice", Asr => "asr",
     Storage => "storage", AiTypesafe => "ai_typesafe", Email => "email", Push => "push",
+    Payments => "payments",
 });
 
 impl IntegrationKind {
@@ -253,36 +254,34 @@ impl IntegrationKind {
             | IntegrationKind::AiMuse
             | IntegrationKind::AiTypesafe
             | IntegrationKind::AiHiggsfield
-            | IntegrationKind::AiVeo
             | IntegrationKind::Voice
             | IntegrationKind::Asr => &["api_key"],
             IntegrationKind::SsoEntra => &["tenant_id", "client_id", "client_secret"],
-            IntegrationKind::HrisJisr | IntegrationKind::HrisBayzat => &["api_key"],
-            IntegrationKind::Teams => &["tenant_id", "client_id", "client_secret"],
+            IntegrationKind::HrisJisr => &["slug", "api_key", "secret"],
+            IntegrationKind::HrisBayzat => &["api_key"],
+            IntegrationKind::Teams => &["tenant_id", "client_id", "client_secret", "teams_app_id"],
             IntegrationKind::Storage => &["bucket", "access_key", "secret_key"],
             IntegrationKind::Email => &["host", "from"],
-            IntegrationKind::Push => &["project_id", "client_email", "private_key"],
+            IntegrationKind::Payments => &["secret_key"],
+            // Veo is reached through Google Cloud with a service account, as push is.
+            IntegrationKind::Push | IntegrationKind::AiVeo => {
+                &["project_id", "client_email", "private_key"]
+            }
         }
     }
 
     /// Set once for the whole platform, never per company: the phone app belongs to one
-    /// Firebase project, so there is one push key.
+    /// Firebase project, so there is one push key, and topic packs are sold by the platform,
+    /// so the payment account is the platform's.
     pub fn platform_only(&self) -> bool {
-        matches!(self, IntegrationKind::Push)
+        matches!(self, IntegrationKind::Push | IntegrationKind::Payments)
     }
 
-    /// Whether the platform acts on this integration today. The others are planned: their keys
-    /// are refused so nobody saves a credential that nothing reads.
+    /// Whether the platform acts on this integration today. A planned one refuses its keys, so
+    /// nobody saves a credential that nothing reads.
     pub fn available(&self) -> bool {
-        !matches!(
-            self,
-            IntegrationKind::HrisJisr
-                | IntegrationKind::HrisBayzat
-                | IntegrationKind::SsoEntra
-                | IntegrationKind::Teams
-                | IntegrationKind::AiVeo
-                | IntegrationKind::Storage
-        )
+        // Bayzat publishes no API to build against; its documentation is partner-only.
+        !matches!(self, IntegrationKind::HrisBayzat)
     }
 }
 

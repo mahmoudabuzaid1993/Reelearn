@@ -274,6 +274,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notQuite => 'Not quite.';
 
   @override
+  String get comesBackTomorrow => 'Comes back tomorrow';
+
+  @override
+  String comesBackOnDay(String day) {
+    return 'Comes back on $day';
+  }
+
+  @override
   String comesBackOn(String date) {
     return 'Comes back on $date';
   }

@@ -354,14 +354,8 @@ async fn every_saved_key_is_one_the_platform_uses(pool: PgPool) {
             .cloned()
             .unwrap_or_else(|| panic!("{kind} is listed"))
     };
-    for planned in [
-        "sso_entra",
-        "hris_jisr",
-        "hris_bayzat",
-        "teams",
-        "ai_veo",
-        "storage",
-    ] {
+    // Bayzat publishes no API, so it is the one integration still waiting.
+    for planned in ["hris_bayzat"] {
         assert_eq!(of(planned)["available"], false, "{planned}");
         let (s, _) = put(
             &app,
@@ -383,6 +377,11 @@ async fn every_saved_key_is_one_the_platform_uses(pool: PgPool) {
         "voice",
         "asr",
         "ai_claude",
+        "sso_entra",
+        "hris_jisr",
+        "teams",
+        "ai_veo",
+        "storage",
     ] {
         assert_eq!(of(built)["available"], true, "{built}");
     }

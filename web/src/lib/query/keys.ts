@@ -29,5 +29,7 @@ export const keys = {
   seriesOne: (id: string) => ["series", id] as const,
   packs: ["packs"] as const,
   platformPacks: ["platform-packs"] as const,
+  packOrders: ["pack-orders"] as const,
+  platformPackOrders: ["platform-pack-orders"] as const,
   audit: (params: Record<string, string | undefined>) => ["audit", params] as const,
 };

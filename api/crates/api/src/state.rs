@@ -12,7 +12,10 @@ pub struct AppState {
     pub db: Db,
     pub cache: Cache,
     pub jwt: Arc<Jwt>,
+    /// The platform's own bucket. A company with its own bucket is reached through
+    /// `services::storage`, never through this field directly.
     pub storage: Arc<Storage>,
+    pub tenant_storage: crate::services::storage::TenantStorages,
     pub secrets: Arc<SecretBox>,
     pub http: reqwest::Client,
     pub openapi: Arc<Option<String>>,
@@ -86,6 +89,7 @@ impl AppState {
             cache,
             jwt: Arc::new(jwt),
             storage: Arc::new(storage),
+            tenant_storage: Default::default(),
             secrets: Arc::new(secrets),
             http,
             openapi: Arc::new(openapi),

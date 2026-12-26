@@ -1,5 +1,5 @@
 import { HttpResponse, http, type HttpResponseResolver } from "msw";
-import type { AssignmentWrite, AvailablePack, Export, GenerationRequest, Pack, Problem, Reel, ReelPatch, Series, Source, SourceCreate, Tenant, Topic, TopicCreate, UserCreate } from "@/lib/api/types";
+import type { AssignmentWrite, AvailablePack, Export, PackOrder, GenerationRequest, Pack, Problem, Reel, ReelPatch, Series, Source, SourceCreate, Tenant, Topic, TopicCreate, UserCreate } from "@/lib/api/types";
 import { apiBaseUrl } from "@/lib/auth/config";
 import { buildQuote } from "@/features/studio/logic/quote";
 import { approvalRoleFor, awaitingLabel, canPublish } from "@/features/studio/logic/approvals";
@@ -15,7 +15,7 @@ import { learnerProfile, profileOverview } from "./fixtures/profiles";
 import { dashboard, reportOverview, reportsByGroup, reportsByTopic } from "./fixtures/tenant";
 import { transcript } from "./fixtures/content";
 import { createJob, materializeJob, retryJob } from "./jobs";
-import { overview, platformIntegrations, PROVIDERS, tenantsAi, usage } from "./fixtures/ai";
+import { hasKey, overview, platformIntegrations, PROVIDERS, tenantsAi, usage } from "./fixtures/ai";
 import { engineInsights, enginePresets } from "./fixtures/engine";
 import { changedFields, labelFor, NUMBER_RANGES, PRESETS, WEIGHT_RANGES, type NumberKey, type WeightKey } from "@/features/engine/logic/engine";
 import type { AiPlan, AiRouting, EngineSettings } from "@/lib/api/types";
@@ -113,8 +113,52 @@ function packOut(pack: MockPack): Pack {
 function availablePacks(): AvailablePack[] {
   return db.packs
     .filter((p) => db.packInstalls[p.id] || (p.status === "published" && (p.open_to_all || p.granted_to.includes(db.tenant.id))))
-    .map((p) => ({ id: p.id, slug: p.slug, name: p.name, name_ar: p.name_ar, description: p.description, languages: p.languages, topic_count: p.topic_count, reel_count: p.reel_count, installed_at: db.packInstalls[p.id] ?? null }));
+    .map((p) => {
+      const vat = vatOf(p.price_halalas);
+      return {
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        name_ar: p.name_ar,
+        description: p.description,
+        languages: p.languages,
+        topic_count: p.topic_count,
+        reel_count: p.reel_count,
+        installed_at: db.packInstalls[p.id] ?? null,
+        price_halalas: p.price_halalas,
+        vat_halalas: vat,
+        total_halalas: p.price_halalas + vat,
+        currency: p.currency,
+        entitled: entitledTo(p),
+        online_payment: onlinePayment(),
+        order: myOrders().find((o) => o.pack_id === p.id && o.status === "pending") ?? null,
+      };
+    });
 }
+
+const paymentsConfig = () => db.ai.platform.payments as Record<string, unknown> | undefined;
+const onlinePayment = () => hasKey("payments", paymentsConfig());
+/** VAT on a price, at the platform's rate (15% unless the operator set another). */
+function vatOf(halalas: number): number {
+  const pct = Number(paymentsConfig()?.vat_percent ?? 15);
+  return Math.round((halalas * (Number.isFinite(pct) ? pct : 15)) / 100);
+}
+const myOrders = () => db.packOrders.filter((o) => o.tenant_id === db.tenant.id);
+/** Free packs, packs granted by name and packs this company has paid for can be installed. */
+function entitledTo(pack: MockPack): boolean {
+  return pack.price_halalas === 0 || pack.granted_to.includes(db.tenant.id) || myOrders().some((o) => o.pack_id === pack.id && o.status === "paid");
+}
+function orderReference(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return `RL-${Array.from({ length: 8 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("")}`;
+}
+function settle(order: PackOrder) {
+  order.status = "paid";
+  order.paid_at = nowIso();
+  order.checkout_url = null;
+}
+
+const SSO_TICKET = "mock-sso-";
 
 const profilesOverview = () => profileOverview(db.profiles?.enabled ?? false, db.profiles?.enabledAt ?? null, db.profiles?.decisionStyles ?? false);
 
@@ -129,7 +173,26 @@ export const handlers = [
     const body = (await request.json()) as { slug?: string };
     if (body.slug !== db.tenant.slug) return problem(404, "Workspace not found", `No workspace with code "${body.slug ?? ""}"`);
     const { id, slug, name, logo_url, languages, region } = db.tenant;
-    return HttpResponse.json({ id, slug, name, logo_url, languages, region });
+    const sso = db.integrations.find((i) => i.kind === "sso_entra")?.status === "connected" ? "entra" : null;
+    return HttpResponse.json({ id, slug, name, logo_url, languages, region, sso });
+  }),
+  // The mock has no Microsoft to visit: starting sign-in answers with the address the real API would
+  // send the browser back to, already carrying a one-time ticket.
+  http.post(url("/auth/sso/start"), async ({ request }) => {
+    const body = (await request.json()) as { tenant_slug: string; return_to: string; email?: string };
+    if (body.tenant_slug !== db.tenant.slug) return problem(404, "Workspace not found");
+    if (db.integrations.find((i) => i.kind === "sso_entra")?.status !== "connected") return problem(409, "Conflict", "Microsoft sign-in is not set up for this workspace");
+    const user = (body.email ? db.users.find((u) => u.email?.toLowerCase() === body.email!.toLowerCase()) : undefined) ?? db.users.find((u) => u.role === "admin");
+    const back = new URL(body.return_to);
+    if (!user || user.role === "learner") back.searchParams.set("sso_error", "This Microsoft account is not on the workspace's people list.");
+    else back.searchParams.set("sso_ticket", `${SSO_TICKET}${user.id}`);
+    return HttpResponse.json({ authorize_url: back.toString() });
+  }),
+  http.post(url("/auth/sso/exchange"), async ({ request }) => {
+    await latency();
+    const body = (await request.json()) as { ticket: string };
+    const user = body.ticket?.startsWith(SSO_TICKET) ? db.users.find((u) => u.id === body.ticket.slice(SSO_TICKET.length)) : undefined;
+    return user ? HttpResponse.json(tokenPairFor(user)) : problem(400, "Bad Request", "this sign-in has expired or was already used; start again");
   }),
   http.post(url("/auth/otp/request"), async ({ request }) => {
     await latency();
@@ -743,6 +806,7 @@ export const handlers = [
     const pack = db.packs.find((p) => p.id === params.pack_id);
     if (!pack || !availablePacks().some((p) => p.id === pack.id)) return problem(404, "Not found", "pack not found");
     if (db.packInstalls[pack.id]) return problem(409, "Conflict", "this pack is already installed");
+    if (!entitledTo(pack)) return problem(402, "Payment required", "this pack has a price; order it first");
     const installed: Reel[] = [];
     pack.content.topics.forEach((src) => {
       const topic: Topic = {
@@ -801,6 +865,83 @@ export const handlers = [
     persist();
     return HttpResponse.json({ pack_id: pack.id, topics: pack.content.topics.length, reels: installed.length, series: pack.content.series.length }, { status: 201 });
   })),
+  // ---------------------------------------------------------------- pack orders
+  http.post(url("/admin/packs/:pack_id/orders"), authed(async ({ params, request }) => {
+    await latency();
+    const pack = db.packs.find((p) => p.id === params.pack_id);
+    if (!pack || !availablePacks().some((p) => p.id === pack.id)) return problem(404, "Not found", "pack not found");
+    if (entitledTo(pack)) return problem(409, "Conflict", "this pack is already yours to install");
+    const body = (await request.json()) as { method: PackOrder["method"]; return_url?: string };
+    if (body.method !== "online" && body.method !== "bank_transfer") return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "method", message: "must be online or bank_transfer" }]);
+    if (body.method === "online" && !onlinePayment()) return problem(409, "Conflict", "card payment is not set up; order by bank transfer");
+    if (body.method === "online" && !body.return_url) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "return_url", message: "is required for card payment" }]);
+    // Ordering again replaces the earlier open order.
+    for (const o of myOrders()) if (o.pack_id === pack.id && o.status === "pending") o.status = "cancelled";
+    const vat = vatOf(pack.price_halalas);
+    const id = newId();
+    const bank = paymentsConfig()?.bank_details;
+    const order: PackOrder = {
+      id,
+      reference: orderReference(),
+      pack_id: pack.id,
+      pack_name: pack.name,
+      tenant_id: db.tenant.id,
+      tenant_name: db.tenant.name,
+      method: body.method,
+      status: "pending",
+      amount_halalas: pack.price_halalas,
+      vat_halalas: vat,
+      total_halalas: pack.price_halalas + vat,
+      currency: pack.currency,
+      // The mock has no payment page: the "page" is the way back, as after a payment.
+      checkout_url: body.method === "online" ? `${body.return_url}${body.return_url!.includes("?") ? "&" : "?"}order=${id}` : null,
+      bank_details: body.method === "bank_transfer" && typeof bank === "string" && bank ? bank : null,
+      paid_at: null,
+      created_at: nowIso(),
+    };
+    db.packOrders.unshift(order);
+    record({ actor: null, action: "pack.ordered", entity: "pack", entity_id: pack.id, diff: { reference: order.reference } as never });
+    persist();
+    return HttpResponse.json(order, { status: 201 });
+  })),
+  http.get(url("/admin/pack-orders"), authed(() => HttpResponse.json({ items: myOrders(), next_cursor: null }))),
+  http.post(url("/admin/pack-orders/:order_id/refresh"), authed(async ({ params }) => {
+    await latency();
+    const order = myOrders().find((o) => o.id === params.order_id);
+    if (!order) return problem(404, "Not found", "order not found");
+    // In the mock a card payment has gone through by the time anyone asks.
+    if (order.status === "pending" && order.method === "online") settle(order);
+    persist();
+    return HttpResponse.json(order);
+  })),
+  http.post(url("/admin/pack-orders/:order_id/cancel"), authed(({ params }) => {
+    const order = myOrders().find((o) => o.id === params.order_id);
+    if (!order) return problem(404, "Not found", "order not found");
+    if (order.status !== "pending") return problem(409, "Conflict", `this order is ${order.status}`);
+    order.status = "cancelled";
+    order.checkout_url = null;
+    persist();
+    return HttpResponse.json(order);
+  })),
+  http.get(url("/platform/pack-orders"), authed(() => HttpResponse.json({ items: db.packOrders, next_cursor: null }))),
+  http.post(url("/platform/pack-orders/:order_id/mark-paid"), authed(async ({ params }) => {
+    await latency();
+    const order = db.packOrders.find((o) => o.id === params.order_id);
+    if (!order) return problem(404, "Not found", "order not found");
+    if (order.status !== "pending") return problem(409, "Conflict", `this order is ${order.status}`);
+    settle(order);
+    persist();
+    return HttpResponse.json(order);
+  })),
+  http.post(url("/platform/pack-orders/:order_id/cancel"), authed(({ params }) => {
+    const order = db.packOrders.find((o) => o.id === params.order_id);
+    if (!order) return problem(404, "Not found", "order not found");
+    if (order.status !== "pending") return problem(409, "Conflict", `this order is ${order.status}`);
+    order.status = "cancelled";
+    order.checkout_url = null;
+    persist();
+    return HttpResponse.json(order);
+  })),
   http.get(url("/platform/packs"), authed(() => HttpResponse.json({ items: db.packs.map(packOut), next_cursor: null }))),
   http.post(url("/platform/packs"), authed(async ({ request }) => {
     await latency();
@@ -833,6 +974,8 @@ export const handlers = [
       reel_count: reels.length,
       status: "draft",
       open_to_all: body.open_to_all ?? false,
+      price_halalas: 0,
+      currency: "SAR",
       granted_to: [],
       installs: 0,
       created_at: nowIso(),
@@ -846,7 +989,10 @@ export const handlers = [
   http.patch(url("/platform/packs/:pack_id"), authed(async ({ params, request }) => {
     const pack = db.packs.find((p) => p.id === params.pack_id);
     if (!pack) return problem(404, "Not found", "pack not found");
-    const body = (await request.json()) as { name?: string; name_ar?: string; description?: string; status?: Pack["status"]; open_to_all?: boolean };
+    const body = (await request.json()) as { name?: string; name_ar?: string; description?: string; status?: Pack["status"]; open_to_all?: boolean; price_halalas?: number };
+    if (body.price_halalas !== undefined && !(Number.isInteger(body.price_halalas) && (body.price_halalas === 0 || body.price_halalas >= 100))) {
+      return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "price_halalas", message: "must be 0 (free) or at least 100 halalas (SAR 1)" }]);
+    }
     if (body.name !== undefined && !body.name.trim()) return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "name", message: "cannot be empty" }]);
     if (body.status !== undefined && !["draft", "published", "retired"].includes(body.status)) {
       return problem(422, "Validation failed", "One or more fields are invalid", [{ field: "status", message: "must be draft, published or retired" }]);
@@ -856,6 +1002,7 @@ export const handlers = [
     if (body.description !== undefined) pack.description = body.description.trim() || null;
     if (body.status !== undefined) pack.status = body.status;
     if (body.open_to_all !== undefined) pack.open_to_all = body.open_to_all;
+    if (body.price_halalas !== undefined) pack.price_halalas = body.price_halalas;
     pack.updated_at = nowIso();
     persist();
     return HttpResponse.json(packOut(pack));
@@ -864,6 +1011,7 @@ export const handlers = [
     const pack = db.packs.find((p) => p.id === params.pack_id);
     if (!pack) return problem(404, "Not found", "pack not found");
     if (pack.installs > 0) return problem(409, "Conflict", "a company has installed this pack; retire it instead of deleting it");
+    if (db.packOrders.some((o) => o.pack_id === pack.id)) return problem(409, "Conflict", "a company has ordered this pack; retire it instead of deleting it");
     db.packs = db.packs.filter((p) => p.id !== pack.id);
     persist();
     return new HttpResponse(null, { status: 204 });
@@ -1040,7 +1188,7 @@ export const handlers = [
       return HttpResponse.json({ title: "Unprocessable", status: 422, detail: `the ${kind} integration is not available yet, so its keys are not stored` }, { status: 422 });
     }
     if ((PROVIDERS as readonly string[]).includes(kind)) {
-      const secret = body.api_key ?? body.access_token ?? body.host;
+      const secret = body.api_key ?? body.access_token ?? body.host ?? body.private_key;
       if (typeof secret === "string" && secret) db.ai.companyKeys = [...new Set([...db.ai.companyKeys, kind])];
       if (secret === null) db.ai.companyKeys = db.ai.companyKeys.filter((k) => k !== kind);
     }
@@ -1051,6 +1199,24 @@ export const handlers = [
     record({ actor: null, action: "integration.updated", entity: "integration", entity_id: null, diff: { kind: params.kind } as never });
     persist();
     return HttpResponse.json(next);
+  })),
+  http.post(url("/admin/integrations/:kind/sync"), authed(async ({ params }) => {
+    await latency();
+    const integration = db.integrations.find((i) => i.kind === params.kind);
+    if (params.kind !== "hris_jisr") return problem(422, "Unprocessable", `the ${String(params.kind)} integration has nothing to sync`);
+    if (integration?.status !== "connected") return problem(409, "Conflict", "connect Jisr first");
+    integration.last_sync_at = nowIso();
+    persist();
+    return HttpResponse.json({
+      source: "hris_jisr",
+      seen: 42,
+      created: 3,
+      updated: 5,
+      unchanged: 33,
+      deactivated: 1,
+      reactivated: 0,
+      skipped: [{ name: "Faisal Al-Harbi", reason: "no work e-mail or mobile number in Jisr" }],
+    });
   })),
   http.post(url("/admin/integrations/:kind/test"), authed(async ({ params }) => {
     await latency();

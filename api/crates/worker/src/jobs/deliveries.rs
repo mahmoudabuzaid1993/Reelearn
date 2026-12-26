@@ -460,6 +460,11 @@ async fn send_scheduled(
             }
         }
     }
+    if delivery.channel == Channel::Teams && !matches!(kind, "whatsapp_message" | "bot_reply") {
+        // The same words a phone notification carries: Teams shows a title and one line.
+        let copy = push_copy(kind, &user.preferred_language, &user.first_name(), 0, &body);
+        return deliver_teams(ctx, tenant_id, delivery.id, user.email.as_deref(), &copy).await;
+    }
     // Bot replies answer a message the person just sent, so they go as they are. Everything the
     // platform starts by itself is a notice.
     let notice = match kind {
@@ -536,7 +541,7 @@ async fn deliver_whatsapp(
         }
         (Some(n), None) => whatsapp.send_notice(phone, n, body).await,
         (_, Some(key)) => {
-            let url = ctx.state.storage.presign_get(key);
+            let url = reelearn_api::services::storage::presign_get(&ctx.state, key).await;
             ctx.state
                 .cache
                 .set_string(
@@ -632,6 +637,72 @@ async fn deliver_email(
             tx.commit().await?;
             Err(JobError::Permanent(e.to_string()))
         }
+    }
+}
+
+/// A line in the person's Teams Activity feed, through the company's own Microsoft app
+/// registration. Without the Teams integration the delivery is recorded, as before.
+async fn deliver_teams(
+    ctx: &Ctx,
+    tenant_id: Uuid,
+    delivery_id: Uuid,
+    email: Option<&str>,
+    copy: &PushMessage,
+) -> Result<JobOutcome, JobError> {
+    use reelearn_api::services::microsoft::{Graph, MicrosoftError, TeamsNotice};
+    let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+    let row =
+        reelearn_db::repos::integrations::find(tx.conn(), reelearn_domain::IntegrationKind::Teams)
+            .await?;
+    tx.commit().await?;
+    let config = row
+        .filter(|r| r.status == "connected")
+        .and_then(|r| r.config_enc)
+        .and_then(|b| ctx.state.secrets.decrypt_json(&b).ok())
+        .and_then(|v| v.as_object().cloned());
+    let Some(config) = config else {
+        return mark_logged(ctx, tenant_id, delivery_id, "teams").await;
+    };
+    let fail = |message: String| async move {
+        let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+        deliveries::mark(
+            tx.conn(),
+            delivery_id,
+            DeliveryStatus::Failed,
+            None,
+            Some(&message),
+        )
+        .await?;
+        tx.commit().await?;
+        Err::<JobOutcome, JobError>(JobError::Permanent(message))
+    };
+    let Some(email) = email.filter(|e| !e.trim().is_empty()) else {
+        return fail("this person has no work e-mail, which is how Teams finds them".into()).await;
+    };
+    let graph = match Graph::from_config(ctx.state.http.clone(), &config) {
+        Ok(g) => g,
+        Err(e) => return fail(e.to_string()).await,
+    };
+    let notice = TeamsNotice {
+        title: copy.title.clone(),
+        body: copy.body.clone(),
+    };
+    match graph.notify(email, &notice).await {
+        Ok(reference) => {
+            let mut tx = ctx.state.db.tenant_tx(tenant_id).await?;
+            deliveries::mark(
+                tx.conn(),
+                delivery_id,
+                DeliveryStatus::Sent,
+                Some(&reference),
+                None,
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(JobOutcome::done("teams notification sent".into()))
+        }
+        Err(MicrosoftError::Temporary(m)) => Err(JobError::Transient(m)),
+        Err(e) => fail(e.to_string()).await,
     }
 }
 

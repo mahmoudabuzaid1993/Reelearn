@@ -1,5 +1,6 @@
 //! Pre-signed object-storage URLs (MinIO / S3). Media never passes through the API.
 
+use rusty_s3::actions::{DeleteObject, HeadObject};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use std::time::Duration;
 use url::Url;
@@ -42,6 +43,54 @@ impl Storage {
             public_bucket: make(public_endpoint)?,
             credentials: Credentials::new(access_key, secret_key),
         })
+    }
+
+    /// A bucket addressed as `https://<bucket>.<host>/<key>`, which is how AWS itself expects
+    /// buckets to be reached. MinIO and most S3-compatible stores use [`Storage::new`].
+    pub fn virtual_host(
+        endpoint: &str,
+        bucket: &str,
+        region: &str,
+        access_key: &str,
+        secret_key: &str,
+    ) -> Result<Storage, StorageError> {
+        let url = Url::parse(endpoint).map_err(|e| StorageError::Endpoint(e.to_string()))?;
+        let b = Bucket::new(
+            url,
+            UrlStyle::VirtualHost,
+            bucket.to_string(),
+            region.to_string(),
+        )
+        .map_err(|e| StorageError::Endpoint(e.to_string()))?;
+        Ok(Storage {
+            bucket: b.clone(),
+            public_bucket: b,
+            credentials: Credentials::new(access_key, secret_key),
+        })
+    }
+
+    /// Whether the object is in this bucket. `None` when the store could not be asked.
+    pub async fn has(&self, http: &reqwest::Client, key: &str) -> Option<bool> {
+        let url = HeadObject::new(&self.bucket, Some(&self.credentials), key)
+            .sign(Duration::from_secs(60));
+        match http.head(url.as_str()).send().await {
+            Ok(r) if r.status().is_success() => Some(true),
+            Ok(r) if r.status().as_u16() == 404 => Some(false),
+            _ => None,
+        }
+    }
+
+    pub async fn delete(&self, http: &reqwest::Client, key: &str) -> Result<(), StorageError> {
+        let url = DeleteObject::new(&self.bucket, Some(&self.credentials), key)
+            .sign(Duration::from_secs(60));
+        match http.delete(url.as_str()).send().await {
+            Ok(r) if r.status().is_success() => Ok(()),
+            Ok(r) => Err(StorageError::Bucket(format!(
+                "delete failed with status {}",
+                r.status()
+            ))),
+            Err(e) => Err(StorageError::Bucket(e.to_string())),
+        }
     }
 
     pub fn bucket_name(&self) -> &str {

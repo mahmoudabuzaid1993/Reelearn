@@ -9,6 +9,7 @@ pub mod deliveries;
 pub mod engine;
 pub mod exports;
 pub mod groups;
+pub mod hris;
 pub mod integrations;
 pub mod jobs;
 pub mod learning;

@@ -52,7 +52,20 @@ Ready-made content a company installs on top of its own.
 - **Offering it**: a pack is a draft until published; then it is offered to the companies it is granted to, or to all when marked open to all. A retired pack is no longer offered. A pack some company installed cannot be deleted.
 - **Installing it** (company admins, **Packs**): once per company. Topics are created under free slugs and are never mandatory; reels arrive **in review**, so the company's L&D and subject expert approve each one before anyone sees it; series arrive as drafts. The install is in the audit log.
 
-Known limits: media files are referenced, not copied, so a pack's videos live in the source company's storage prefix and must not be deleted there; a pack is a snapshot and does not update companies that already installed it; there is no billing for packs yet (granting is manual).
+Known limits: media files are referenced, not copied, so a pack's videos live in the source company's storage prefix and must not be deleted there; a pack is a snapshot and does not update companies that already installed it; see "Paid packs" below for pricing.
+
+### Paid packs
+
+Migration: `db/migrations/0011_hris_billing.sql`. Payment settings: `docs/ai-providers.md`.
+
+- **Pricing** (platform operators): a pack has a price before VAT in SAR (stored in halalas); 0 keeps it free. A priced pack that is open to all is offered to every company for sale. Granting a company a pack by hand still works and costs it nothing.
+- **Buying** (company admins, **Packs**): the pack shows its price, VAT and total. The admin orders it by card, when the platform has a Moyasar key, or by bank transfer. One unpaid order per pack is open at a time; ordering again replaces it.
+- **Card**: the admin is sent to Moyasar's payment page and comes back to the console, which asks the API to check the order. The API reads the invoice back from Moyasar; only "paid, in full, in the right currency" settles it.
+- **Bank transfer**: the order shows a reference (`RL-…`) and the transfer details. A platform operator marks it paid under **Platform → Topic packs → Orders**, with a note.
+- **Paid** means the company is granted the pack; it can then install it as before. Installing a priced pack without a grant answers 402.
+- Orders and settlements are in the audit log (`pack.order`, `pack.order_paid`).
+
+Known limits: there are no refunds, discounts, subscriptions or per-seat prices; a paid invoice whose amount does not match its order is logged for a person to look at and grants nothing; the order is a payment request, not a ZATCA tax invoice.
 
 ## 5. Decision styles
 

@@ -66,3 +66,49 @@ export function useDeletePack() {
     return undefined;
   });
 }
+
+// ---------------------------------------------------------------- buying a pack
+
+function useOrderMutation<TVars, TOut>(fn: (vars: TVars) => Promise<TOut>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.packs });
+      void qc.invalidateQueries({ queryKey: keys.packOrders });
+      void qc.invalidateQueries({ queryKey: keys.platformPackOrders });
+      void qc.invalidateQueries({ queryKey: keys.platformPacks });
+    },
+  });
+}
+
+/** Order a priced pack: by card (the answer carries the payment page) or by bank transfer. */
+export function usePlaceOrder() {
+  return useOrderMutation(async ({ packId, method, returnUrl }: { packId: string; method: "online" | "bank_transfer"; returnUrl?: string }) =>
+    unwrap(await api.POST("/admin/packs/{pack_id}/orders", { params: { path: { pack_id: packId } }, body: { method, return_url: returnUrl } })),
+  );
+}
+
+/** Ask the payment provider whether an online order was paid. */
+export function useRefreshOrder() {
+  return useOrderMutation(async (orderId: string) => unwrap(await api.POST("/admin/pack-orders/{order_id}/refresh", { params: { path: { order_id: orderId } } })));
+}
+
+export function useCancelOrder() {
+  return useOrderMutation(async (orderId: string) => unwrap(await api.POST("/admin/pack-orders/{order_id}/cancel", { params: { path: { order_id: orderId } } })));
+}
+
+/** Every company's pack orders, for the people who run Reelearn. */
+export function usePlatformOrders() {
+  return useQuery({ queryKey: keys.platformPackOrders, queryFn: async () => asPage(unwrap(await api.GET("/platform/pack-orders"))) });
+}
+
+export function useMarkOrderPaid() {
+  return useOrderMutation(async ({ orderId, note }: { orderId: string; note?: string }) =>
+    unwrap(await api.POST("/platform/pack-orders/{order_id}/mark-paid", { params: { path: { order_id: orderId } }, body: note ? { note } : {} })),
+  );
+}
+
+export function useCancelOrderAsOperator() {
+  return useOrderMutation(async (orderId: string) => unwrap(await api.POST("/platform/pack-orders/{order_id}/cancel", { params: { path: { order_id: orderId } } })));
+}

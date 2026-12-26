@@ -71,8 +71,8 @@ async fn create_upload(
                 StatusCode::CREATED,
                 Json(UploadSlot {
                     id: existing.id,
-                    upload_url: state
-                        .storage
+                    upload_url: crate::services::storage::for_key(&state, &existing.storage_key)
+                        .await
                         .presign_put(&existing.storage_key, &existing.mime),
                     method: "PUT",
                     headers,
@@ -95,13 +95,15 @@ async fn create_upload(
     )
     .await?;
     tx.commit().await?;
+    let bucket = crate::services::storage::for_tenant(&state, auth.tenant_id).await;
+    crate::services::storage::wrote(&state, auth.tenant_id, &key).await;
     let mut headers = std::collections::BTreeMap::new();
     headers.insert("Content-Type".to_string(), body.mime.clone());
     Ok((
         StatusCode::CREATED,
         Json(UploadSlot {
             id: asset.id,
-            upload_url: state.storage.presign_put(&key, &body.mime),
+            upload_url: bucket.presign_put(&key, &body.mime),
             method: "PUT",
             headers,
             expires_at: Utc::now() + chrono::Duration::from_std(UPLOAD_TTL).unwrap_or_default(),

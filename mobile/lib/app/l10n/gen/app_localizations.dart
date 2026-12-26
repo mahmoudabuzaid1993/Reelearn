@@ -544,6 +544,18 @@ abstract class AppLocalizations {
   /// **'Not quite.'**
   String get notQuite;
 
+  /// No description provided for @comesBackTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Comes back tomorrow'**
+  String get comesBackTomorrow;
+
+  /// No description provided for @comesBackOnDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Comes back on {day}'**
+  String comesBackOnDay(String day);
+
   /// No description provided for @comesBackOn.
   ///
   /// In en, this message translates to:

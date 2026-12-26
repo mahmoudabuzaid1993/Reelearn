@@ -7,7 +7,8 @@ test.describe("settings, reports, audit, onboarding, signup", () => {
     await signIn(page, DEMO.admin);
     await page.goto("/settings");
     await expect(page.getByText("Jisr (HRIS)")).toBeVisible();
-    await expect(page.getByTestId("integration-ai_veo")).toContainText("Coming soon");
+    await expect(page.getByTestId("integration-hris_bayzat")).toContainText("Coming soon");
+    await expect(page.getByTestId("integration-ai_veo")).toContainText("Not connected");
     await page.getByRole("tab", { name: "Residency" }).click();
     await expect(page.getByText("Saudi Arabia")).toBeVisible();
     await page.getByRole("tab", { name: "Credits" }).click();

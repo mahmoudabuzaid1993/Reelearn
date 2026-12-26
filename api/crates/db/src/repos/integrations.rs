@@ -84,3 +84,19 @@ pub async fn configs_of_kind_admin(
     .fetch_all(conn)
     .await?)
 }
+
+/// Whether a company has this integration connected. Admin connection: sign-in pages ask before
+/// anyone is signed in.
+pub async fn connected_admin(
+    conn: &mut PgConnection,
+    tenant_id: Uuid,
+    kind: IntegrationKind,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM integrations WHERE tenant_id = $1 AND kind = $2 AND status = 'connected' AND config_enc IS NOT NULL)",
+    )
+    .bind(tenant_id)
+    .bind(kind)
+    .fetch_one(conn)
+    .await?)
+}

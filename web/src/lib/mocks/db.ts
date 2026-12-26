@@ -1,4 +1,4 @@
-import type { Assignment, AuditEntry, EngineSettings, Export, GenerationJob, Group, Integration, Moment, Reel, Source, Tenant, Topic, User } from "@/lib/api/types";
+import type { Assignment, AuditEntry, EngineSettings, Export, GenerationJob, Group, Integration, Moment, Reel, Source, Tenant, Topic, User, PackOrder } from "@/lib/api/types";
 import { freshAi, type MockAi } from "./fixtures/ai";
 import { enginePresets } from "./fixtures/engine";
 import { assignments, jobs, moments, reels, sources, topics } from "./fixtures/content";
@@ -34,6 +34,8 @@ export interface MockDb {
   packs: MockPack[];
   /** When this company installed each pack, by pack id. */
   packInstalls: Record<string, string>;
+  /** This company's and other companies' pack orders, newest first. */
+  packOrders: PackOrder[];
   challenges: Record<string, string>;
   onboarding: { topicsDone: boolean; deliveryDone: boolean };
 }
@@ -64,6 +66,7 @@ export function freshDb(): MockDb {
     series: seriesList,
     packs,
     packInstalls: {},
+    packOrders: [],
     challenges: {},
     onboarding: { topicsDone: true, deliveryDone: true },
   });
@@ -82,6 +85,14 @@ function load(): MockDb {
       stored.series ??= fresh.series;
       stored.packs ??= fresh.packs;
       stored.packInstalls ??= {};
+      // Copies saved before packs had prices and orders.
+      stored.packOrders ??= [];
+      for (const pack of stored.packs) {
+        pack.price_halalas ??= 0;
+        pack.currency ??= "SAR";
+      }
+      for (const pack of fresh.packs) if (!stored.packs.some((p) => p.id === pack.id)) stored.packs.push(pack);
+      for (const i of stored.integrations) if (i.kind !== "hris_bayzat") i.available = true;
       return stored;
     }
   } catch {

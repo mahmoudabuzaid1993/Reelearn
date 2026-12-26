@@ -3,8 +3,9 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { useTenant, useUpdateTenant } from "@/lib/api/hooks/tenant";
-import { useIntegrations, useSaveIntegration, useTestIntegration } from "@/lib/api/hooks/settings";
-import type { Integration, IntegrationKind } from "@/lib/api/types";
+import { useIntegrations, useSaveIntegration, useSyncIntegration, useTestIntegration } from "@/lib/api/hooks/settings";
+import { API_BASE } from "@/lib/api/client";
+import type { HrisSyncReport, Integration, IntegrationKind } from "@/lib/api/types";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { AiPanel } from "@/features/ai/ai-panel";
-import { configPatch, PRICE_FIELDS, PROVIDER_FIELDS, type ProviderKind } from "@/features/ai/logic/ai";
+import { COMPANY_FIELDS, configPatch, fieldLabel, PRICE_FIELDS, PROVIDER_FIELDS, type ProviderKind } from "@/features/ai/logic/ai";
 import { DeliverySettingsForm } from "./delivery-settings-form";
 import { fieldHint } from "./field-hint";
 
@@ -71,6 +72,8 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
   const locale = useLocale();
   const query = useIntegrations();
   const test = useTestIntegration();
+  const sync = useSyncIntegration();
+  const [report, setReport] = useState<HrisSyncReport | null>(null);
   const { toast } = useToast();
 
   if (query.isPending) return <SkeletonRows rows={6} />;
@@ -93,7 +96,7 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
                         <p className="font-medium text-slate">{t(`kinds.${kind}`)}</p>
                         <Badge tone="neutral">{t("status.planned")}</Badge>
                       </div>
-                      <p className="mt-0.5 text-xs text-slate">{t("plannedHint")}</p>
+                      <p className="mt-0.5 text-xs text-slate">{t.has(`plannedHints.${kind}` as never) ? t(`plannedHints.${kind}` as never) : t("plannedHint")}</p>
                     </div>
                   </li>
                 );
@@ -110,7 +113,27 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
                       {item.last_sync_at ? ` · ${t("lastSync", { at: formatDateTime(item.last_sync_at, locale) })}` : ""}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {SYNCED.includes(kind) && item.status !== "disconnected" ? (
+                      <>
+                        <span className="text-xs text-slate">{t("sync.daily")}</span>
+                        <Button
+                          size="sm"
+                          loading={sync.isPending && sync.variables === kind}
+                          onClick={() =>
+                            sync.mutate(kind, {
+                              onSuccess: (r) => {
+                                toast({ title: t("sync.done"), tone: "success" });
+                                setReport(r);
+                              },
+                              onError: (e) => toast({ title: t("testFailed"), description: e instanceof Error ? e.message : undefined, tone: "neutral" }),
+                            })
+                          }
+                        >
+                          {t("sync.now")}
+                        </Button>
+                      </>
+                    ) : null}
                     <Button
                       size="sm"
                       loading={test.isPending && test.variables === kind}
@@ -132,12 +155,57 @@ function IntegrationsPanel({ onEdit }: { onEdit: (kind: IntegrationKind) => void
           </ul>
         </Card>
       ))}
+      <SyncReportDialog report={report} onClose={() => setReport(null)} />
     </div>
   );
 }
 
+/** Integrations that copy people in from an HR system. */
+const SYNCED: IntegrationKind[] = ["hris_jisr"];
+
+function SyncReportDialog({ report, onClose }: { report: HrisSyncReport | null; onClose: () => void }) {
+  const t = useTranslations("settings.sync");
+  const locale = useLocale();
+  if (!report) return null;
+  const counts = (["seen", "created", "updated", "unchanged", "deactivated", "reactivated"] as const).map((k) => [k, report[k]] as const);
+  return (
+    <Dialog open onClose={onClose} title={t("title")} footer={<Button onClick={onClose}>{t("close")}</Button>}>
+      <div className="flex flex-col gap-4" data-testid="sync-report">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {counts.map(([k, n]) => (
+            <div key={k} data-testid={`sync-${k}`}>
+              <dt className="text-xs uppercase tracking-wide text-slate">{t(k)}</dt>
+              <dd className="font-display text-xl font-semibold tabular-nums text-ink">{formatNumber(n, locale)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          <p className="text-[13px] font-medium text-ink">{t("skipped")}</p>
+          {report.skipped.length === 0 ? (
+            <p className="mt-1 text-sm text-slate">{t("skippedNone")}</p>
+          ) : (
+            <ul className="mt-1 flex flex-col gap-1 text-sm text-ink">
+              {report.skipped.map((s, i) => (
+                <li key={`${s.name}-${i}`}>
+                  {s.name ? <span className="font-medium">{s.name}: </span> : null}
+                  <span className="text-slate">{s.reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 /** Only integrations the platform acts on have fields; planned ones are shown without a form. */
-const FIELDS: Partial<Record<IntegrationKind, { name: string; secret?: boolean; optional?: boolean }[]>> = PROVIDER_FIELDS;
+const FIELDS: Partial<Record<IntegrationKind, { name: string; secret?: boolean; optional?: boolean }[]>> = { ...PROVIDER_FIELDS, ...COMPANY_FIELDS };
+
+/** Addresses a company has to enter at the other service, shown with the form. */
+function integrationNoteUrl(kind: IntegrationKind): string {
+  return kind === "sso_entra" ? `${API_BASE}/auth/sso/callback` : "";
+}
 
 /** AI providers can carry the company's own vendor prices, so usage shows what its keys cost. */
 const PRICED: IntegrationKind[] = ["ai_muse", "ai_claude", "ai_typesafe", "ai_higgsfield", "voice", "asr"];
@@ -153,7 +221,7 @@ function IntegrationDialog({ kind, onClose }: { kind: IntegrationKind | null; on
     ...(FIELDS[kind] ?? []),
     ...(PRICED.includes(kind) ? PRICE_FIELDS.filter((p) => kind !== "ai_typesafe" || p !== "price_per_call").map((name) => ({ name, optional: true, secret: false })) : []),
   ];
-  const label = (name: string) => (t.has(`fields.${name}`) ? t(`fields.${name}` as never) : name.replace(/_/g, " "));
+  const label = (name: string) => fieldLabel(t, kind, name);
   const close = () => {
     setValues({});
     setTouched(new Set());
@@ -189,6 +257,11 @@ function IntegrationDialog({ kind, onClose }: { kind: IntegrationKind | null; on
       }
     >
       <div className="flex flex-col gap-3">
+        {t.has(`notes.${kind}` as never) ? (
+          <p className="rounded-[10px] bg-paper px-3 py-2 text-[13px] text-slate" data-testid="integration-note" dir="auto">
+            {t(`notes.${kind}` as never, { url: integrationNoteUrl(kind) } as never)}
+          </p>
+        ) : null}
         {fields.map((f) => (
           <Field key={f.name} label={f.optional ? `${label(f.name)} (${t("fields.optional")})` : label(f.name)}>
             {({ id }) => (

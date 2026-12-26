@@ -107,7 +107,10 @@ async fn run_extract(ctx: &Ctx, tx: &mut TenantTx, source_id: Uuid) -> Result<us
         Some(id) => {
             let asset = media::get(tx.conn(), id).await?;
             (
-                Some(ctx.state.storage.presign_get(&asset.storage_key)),
+                Some(
+                    reelearn_api::services::storage::presign_get(&ctx.state, &asset.storage_key)
+                        .await,
+                ),
                 Some(asset.mime),
             )
         }
@@ -162,7 +165,7 @@ pub async fn transcribe_podcast(
     };
     let asset = media::get(tx.conn(), asset_id).await?;
     studio::set_extraction_status(tx.conn(), source_id, ExtractionStatus::Running, None).await?;
-    let url = ctx.state.storage.presign_get(&asset.storage_key);
+    let url = reelearn_api::services::storage::presign_get(&ctx.state, &asset.storage_key).await;
     let transcribed = ctx
         .providers
         .asr
@@ -945,13 +948,21 @@ pub async fn flush_uploads(ctx: &Ctx) {
     let items: Vec<(Uuid, String, String, Vec<u8>)> =
         PENDING_UPLOADS.with(|p| std::mem::take(&mut *p.borrow_mut()));
     for (_, key, mime, bytes) in items {
-        if let Err(e) = ctx
-            .state
-            .storage
-            .put_bytes(&ctx.state.http, &key, &mime, bytes)
-            .await
-        {
-            tracing::warn!(error = %e, key = %key, "artefact upload failed (is object storage running?)");
+        // Generated media goes to the company's own bucket when it has one.
+        let owner = reelearn_api::services::storage::tenant_of_key(&key);
+        let bucket = match owner {
+            Some(t) => reelearn_api::services::storage::for_tenant(&ctx.state, t).await,
+            None => ctx.state.storage.clone(),
+        };
+        match bucket.put_bytes(&ctx.state.http, &key, &mime, bytes).await {
+            Ok(()) => {
+                if let Some(t) = owner {
+                    reelearn_api::services::storage::wrote(&ctx.state, t, &key).await;
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, key = %key, "artefact upload failed (is object storage running?)");
+            }
         }
     }
 }
@@ -1186,10 +1197,15 @@ async fn request_media(
             let audio_url = if kind == "outcome" {
                 None
             } else {
-                reels::variant(tx.conn(), reel.id, &reel.language)
+                match reels::variant(tx.conn(), reel.id, &reel.language)
                     .await?
                     .and_then(|v| v.audio_key)
-                    .map(|k| ctx.state.storage.presign_get(&k))
+                {
+                    Some(k) => {
+                        Some(reelearn_api::services::storage::presign_get(&ctx.state, &k).await)
+                    }
+                    None => None,
+                }
             };
             let req = RenderRequest {
                 reel_id: reel.id,
@@ -1200,8 +1216,13 @@ async fn request_media(
                 presenter: reel.presenter.clone(),
                 audio_url,
             };
+            // A motion reel is billed to Veo when Veo is the one that renders it.
+            let slot = match ctx.providers.slots.video_motion {
+                Some(k) if req.style == crate::providers::veo::MOTION_STYLE => Some(k),
+                _ => ctx.providers.slots.video,
+            };
             let r = ctx.providers.video.render(req).await.map_err(perr);
-            meter_unit(ctx, ctx.providers.slots.video, "render", r.is_ok());
+            meter_unit(ctx, slot, "render", r.is_ok());
             r
         }
         "voice" => {
@@ -1229,7 +1250,11 @@ async fn request_media(
                 .unwrap_or(i64::from(start) + 45_000) as i32;
             let req = CutRequest {
                 reel_id: reel.id,
-                source_url: ctx.state.storage.presign_get(&asset.storage_key),
+                source_url: reelearn_api::services::storage::presign_get(
+                    &ctx.state,
+                    &asset.storage_key,
+                )
+                .await,
                 start_ms: start,
                 end_ms: end,
             };

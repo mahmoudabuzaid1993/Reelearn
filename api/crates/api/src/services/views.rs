@@ -16,12 +16,26 @@ pub fn tenant_public(t: &TenantRow, logo_url: Option<String>) -> TenantPublic {
         logo_url,
         languages: t.languages.clone(),
         region: t.region,
+        sso: None,
     }
 }
 
 pub async fn tenant_public_signed(state: &AppState, t: &TenantRow) -> TenantPublic {
     let logo = signed_url(state, t.logo_key.as_deref()).await;
-    tenant_public(t, logo)
+    let mut public = tenant_public(t, logo);
+    if let Ok(mut tx) = state.db.admin_tx().await {
+        let on = reelearn_db::repos::integrations::connected_admin(
+            &mut tx,
+            t.id,
+            reelearn_domain::IntegrationKind::SsoEntra,
+        )
+        .await
+        .unwrap_or(false);
+        if on {
+            public.sso = Some("entra".into());
+        }
+    }
+    public
 }
 
 pub fn tenant_full(t: &TenantRow, public: TenantPublic) -> Tenant {

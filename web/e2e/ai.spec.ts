@@ -32,11 +32,18 @@ test.describe("AI providers", () => {
     await signIn(page, DEMO.admin);
     await page.goto("/settings");
 
-    for (const planned of ["sso_entra", "hris_jisr", "teams", "ai_veo", "storage"]) {
-      const row = page.getByTestId(`integration-${planned}`);
-      await expect(row).toContainText("Coming soon");
-      await expect(row.getByRole("button")).toHaveCount(0);
+    const planned = page.getByTestId("integration-hris_bayzat");
+    await expect(planned).toContainText("Coming soon");
+    await expect(planned).toContainText("Bayzat does not publish an API yet");
+    await expect(planned.getByRole("button")).toHaveCount(0);
+    for (const kind of ["sso_entra", "hris_jisr", "teams", "ai_veo", "storage"]) {
+      const row = page.getByTestId(`integration-${kind}`);
+      await expect(row).toContainText("Not connected");
+      await expect(row.getByRole("button", { name: "Connect" })).toBeVisible();
     }
+    // Keys only the platform holds are not offered to a company.
+    await expect(page.getByTestId("integration-push")).toHaveCount(0);
+    await expect(page.getByTestId("integration-payments")).toHaveCount(0);
 
     const email = page.getByTestId("integration-email");
     await expect(email).toContainText("Not connected");

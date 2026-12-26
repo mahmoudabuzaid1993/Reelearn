@@ -426,3 +426,102 @@ async fn firebase_signs_in_once_and_sends_per_device() {
     assert_eq!(body["message"]["data"]["route"], "/play");
     assert_eq!(body["message"]["data"]["kind"], "daily_minute");
 }
+
+/// A stand-in for Microsoft's sign-in and Graph, enough for one Teams notification.
+async fn microsoft() -> (Arc<Mutex<Vec<Value>>>, String) {
+    use axum::routing::get;
+    let sent: Arc<Mutex<Vec<Value>>> = Default::default();
+    let router = Router::new()
+        .route(
+            "/{tenant}/oauth2/v2.0/token",
+            post(|| async { Json(json!({ "access_token": "graph-token", "expires_in": 3600 })) }),
+        )
+        .route(
+            "/v1.0/users/{who}",
+            get(|Path(who): Path<String>| async move {
+                if who == "sara@alwadi.example" {
+                    (StatusCode::OK, Json(json!({ "id": "user-sara" })))
+                } else {
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({ "error": { "message": "no such user" } })),
+                    )
+                }
+            }),
+        )
+        .route(
+            "/v1.0/users",
+            get(|| async { Json(json!({ "value": [] })) }),
+        )
+        .route(
+            "/v1.0/users/{user}/teamwork/sendActivityNotification",
+            post(
+                |State(sent): State<Arc<Mutex<Vec<Value>>>>, Json(body): Json<Value>| async move {
+                    sent.lock().expect("lock").push(body);
+                    StatusCode::NO_CONTENT
+                },
+            ),
+        )
+        .with_state(sent.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+    (sent, format!("http://{addr}"))
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn a_reminder_reaches_someone_who_chose_teams(pool: PgPool) {
+    let (sent, base) = microsoft().await;
+    let h = harness(pool).await;
+    let (khalid, _) = login(&h, "+966500000002", "manager-phone").await;
+    let (noura, _) = login(&h, "+966500000001", "admin").await;
+    let set = |sql: &'static str| async {
+        let mut admin = h.ctx.state.db.admin_tx().await.expect("tx");
+        sqlx::query(sql).execute(&mut *admin).await.expect("update");
+        admin.commit().await.expect("commit");
+    };
+    set("UPDATE users SET delivery_channel = 'teams', email = NULL WHERE phone_e164 = '+966500000010'").await;
+
+    // Teams is not connected yet: the reminder waits in the app, as before.
+    nudge_sara(&h, &khalid).await;
+    assert_eq!(
+        nudge_refs(&h).await,
+        vec![("sent".to_string(), Some("logged".to_string()))]
+    );
+
+    let (s, v) = call(&h, Method::PUT, "/admin/integrations/teams", Some(&noura), Some(json!({
+        "tenant_id": "11111111-2222-4333-8444-555555555555", "client_id": "teams-delivery-test", "client_secret": "s3cret",
+        "teams_app_id": "app-42", "login_base_url": base, "graph_base_url": base,
+    }))).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["status"], "connected");
+
+    // Teams finds people by work e-mail; without one the delivery fails with the reason.
+    nudge_sara(&h, &khalid).await;
+    let refs = nudge_refs(&h).await;
+    assert_eq!(refs[0].0, "failed", "{refs:?}");
+    assert!(sent.lock().expect("lock").is_empty());
+
+    set("UPDATE users SET email = 'sara@alwadi.example' WHERE phone_e164 = '+966500000010'").await;
+    nudge_sara(&h, &khalid).await;
+    assert_eq!(
+        nudge_refs(&h).await,
+        vec![("sent".to_string(), Some("teams:user-sara".to_string()))]
+    );
+    let notices = sent.lock().expect("lock").clone();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0]["activityType"], "systemDefault");
+    assert_eq!(
+        notices[0]["topic"]["webUrl"],
+        "https://teams.microsoft.com/l/entity/app-42/today"
+    );
+    let text = notices[0]["templateParameters"][0]["value"]
+        .as_str()
+        .expect("text");
+    assert!(
+        !text.contains("START") && !text.contains("ابدأ"),
+        "nothing to reply to in Teams: {text}"
+    );
+}

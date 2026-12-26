@@ -40,8 +40,11 @@ pub async fn build_daily_plans(
         if plan.created {
             built += 1;
         }
+        // People on WhatsApp or Teams get the daily minute as a message; people on the app are
+        // reminded at their own usual time by the engine.
+        let teams = user.delivery_channel == Channel::Teams;
         if plan.plan.item_count > 0
-            && user.delivery_channel.includes_whatsapp()
+            && (teams || user.delivery_channel.includes_whatsapp())
             && !deliveries::exists_for_plan(tx.conn(), plan.plan.id, "daily_minute").await?
         {
             let at = delivery_time(&tz, p.day, user.shift_start, settings.delivery_hour);
@@ -50,7 +53,11 @@ pub async fn build_daily_plans(
                 p.tenant_id,
                 user.id,
                 Some(plan.plan.id),
-                Channel::Whatsapp,
+                if teams {
+                    Channel::Teams
+                } else {
+                    Channel::Whatsapp
+                },
                 "daily_minute",
                 at,
             )

@@ -155,7 +155,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .merge(system::routes())
         .merge(auth::public_routes())
         .merge(tenants::public_routes())
-        .merge(webhooks::routes());
+        .merge(webhooks::routes())
+        .merge(packs::webhook_routes());
 
     let signed_in = Router::new()
         .merge(auth::private_routes())

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "REPLACE-WITH-A-NEW-GUID",
+  "developer": {
+    "name": "REPLACE: your company",
+    "websiteUrl": "https://REPLACE.example",
+    "privacyUrl": "https://REPLACE.example/privacy",
+    "termsOfUseUrl": "https://REPLACE.example/terms"
+  },
+  "name": { "short": "Reelearn", "full": "Reelearn: today's minute" },
+  "description": {
+    "short": "Your daily minute of learning, one reel at a time.",
+    "full": "Reelearn sends you a notification when today's reels are ready and when a question comes back for review."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#0B1F3A",
+  "staticTabs": [
+    {
+      "entityId": "today",
+      "name": "Today",
+      "contentUrl": "https://REPLACE-APP-HOST/",
+      "websiteUrl": "https://REPLACE-APP-HOST/",
+      "scopes": ["personal"]
+    }
+  ],
+  "webApplicationInfo": {
+    "id": "REPLACE-WITH-THE-ENTRA-CLIENT-ID",
+    "resource": "api://REPLACE-APP-HOST/REPLACE-WITH-THE-ENTRA-CLIENT-ID"
+  },
+  "activities": {
+    "activityTypes": []
+  },
+  "validDomains": ["REPLACE-APP-HOST"]
+}

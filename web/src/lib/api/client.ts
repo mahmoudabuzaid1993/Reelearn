@@ -7,7 +7,7 @@ import { refreshAccessToken } from "@/lib/auth/refresh";
 export const API_BASE = apiBaseUrl();
 
 /** Routes that never carry a bearer token (security: [] in the contract). */
-const ANONYMOUS = new Set(["/auth/tenant/lookup", "/auth/otp/request", "/auth/otp/verify", "/auth/refresh", "/tenants", "/health"]);
+const ANONYMOUS = new Set(["/auth/tenant/lookup", "/auth/otp/request", "/auth/otp/verify", "/auth/sso/start", "/auth/sso/exchange", "/auth/refresh", "/tenants", "/health"]);
 
 const authMiddleware: Middleware = {
   async onRequest({ request, schemaPath }) {

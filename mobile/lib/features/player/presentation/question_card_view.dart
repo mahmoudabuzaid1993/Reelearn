@@ -500,12 +500,7 @@ class _DecisionReveal extends StatelessWidget {
                     Text(policy, style: text.bodyLarge),
                     if (outcome.nextDueOn.isNotEmpty) ...[
                       const SizedBox(height: 6),
-                      Text(
-                        l.comesBackOn(
-                          formatIsoDate(context, outcome.nextDueOn),
-                        ),
-                        style: text.bodySmall?.copyWith(color: Brand.slate),
-                      ),
+                      _ReturnDay(outcome: outcome, strong: !best),
                     ],
                   ]
                 : [
@@ -542,6 +537,11 @@ class _DecisionReveal extends StatelessWidget {
                         ),
                       ],
                     ),
+                    // No policy step follows, so the day is said here.
+                    if (policy == null && outcome.nextDueOn.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      _ReturnDay(outcome: outcome, strong: !best),
+                    ],
                   ],
           ),
         ),
@@ -703,12 +703,32 @@ class _Feedback extends StatelessWidget {
             Text(outcome.explanation!, style: text.bodyMedium),
           ],
           const SizedBox(height: 6),
-          Text(
-            l.comesBackOn(formatIsoDate(context, outcome.nextDueOn)),
-            style: text.bodySmall?.copyWith(color: Brand.slate),
-          ),
+          _ReturnDay(outcome: outcome, strong: !outcome.isCorrect),
         ],
       ),
+    );
+  }
+}
+
+/// The day the question returns. After a miss it is part of the answer, so it
+/// is set in ink at body size; after a hit it stays a quiet footnote.
+class _ReturnDay extends StatelessWidget {
+  const _ReturnDay({required this.outcome, required this.strong});
+
+  final AnswerOutcome outcome;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return Text(
+      returnDayLine(context, l, outcome.nextDueOn),
+      key: const Key('return-day'),
+      style: strong
+          ? text.bodyMedium
+              ?.copyWith(color: Brand.ink, fontWeight: FontWeight.w600)
+          : text.bodySmall?.copyWith(color: Brand.slate),
     );
   }
 }

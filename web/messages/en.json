@@ -88,7 +88,15 @@
     "verify": "Verify and sign in",
     "useAnotherEmail": "Use another email",
     "noWorkspace": "No workspace yet?",
-    "createOne": "Create one"
+    "createOne": "Create one",
+    "microsoft": "Sign in with Microsoft",
+    "or": "or",
+    "ssoTitle": "Signing you in",
+    "ssoWorking": "Finishing your Microsoft sign-in.",
+    "ssoFailedTitle": "Microsoft sign-in did not finish",
+    "ssoMissing": "This page opens after a Microsoft sign-in. Start again from the sign-in page.",
+    "ssoBack": "Back to sign in",
+    "ssoExpired": "This sign-in has expired or was already used. Start again from the sign-in page."
   },
   "signup": {
     "title": "Create your workspace",
@@ -298,7 +306,23 @@
       "security": "Security",
       "project_id": "Firebase project ID",
       "client_email": "Service account e-mail",
-      "private_key": "Private key"
+      "private_key": "Private key",
+      "tenant_id": "Directory (tenant) ID",
+      "client_id": "Application (client) ID",
+      "client_secret": "Client secret",
+      "teams_app_id": "Teams app ID",
+      "entity_id": "Tab entity ID",
+      "slug": "Jisr address",
+      "bucket": "Bucket",
+      "access_key": "Access key ID",
+      "secret_key": "Secret key",
+      "region": "Region",
+      "endpoint": "Endpoint URL",
+      "public_endpoint": "Public endpoint URL",
+      "addressing": "Addressing",
+      "location": "Region",
+      "vat_percent": "VAT (%)",
+      "bank_details": "Bank transfer details"
     },
     "plannedHint": "Not available yet. Nothing to set up.",
     "hints": {
@@ -336,7 +360,82 @@
         "project_id": "project_id in the service account file from Firebase → Project settings → Service accounts.",
         "client_email": "client_email in the same file.",
         "private_key": "private_key in the same file, from BEGIN to END. Paste it as it is."
+      },
+      "sso_entra": {
+        "tenant_id": "From the app registration's Overview page in Microsoft Entra.",
+        "client_secret": "Create one under Certificates & secrets. Enter the value, not the secret ID."
+      },
+      "hris_jisr": {
+        "slug": "The first part of your Jisr address, as in acme.jisr.net.",
+        "api_key": "Generate it in Jisr under Settings, API Keys, and tick the employee APIs.",
+        "secret": "Shown once in Jisr when the key is generated."
+      },
+      "teams": {
+        "client_secret": "The app needs the Graph application permissions TeamsActivity.Send, TeamsAppInstallation.ReadWriteSelfForUser.All and User.Read.All, with admin consent.",
+        "teams_app_id": "The ID in your Teams app manifest. The manifest's webApplicationInfo ID must be the client ID above.",
+        "entity_id": "The tab a notification opens. Default: today."
+      },
+      "ai_veo": {
+        "project_id": "Veo runs on Google Cloud (Vertex AI). The project needs the Vertex AI API switched on.",
+        "private_key": "The private_key value from the service account's JSON key file, including the BEGIN and END lines.",
+        "location": "Default: us-central1.",
+        "model": "Default: veo-3.1-fast-generate-001."
+      },
+      "storage": {
+        "bucket": "New reels, uploads and exports are stored here. Files already stored stay where they are.",
+        "region": "Default: us-east-1.",
+        "endpoint": "Leave empty for Amazon S3. Fill it in for another S3-compatible service.",
+        "public_endpoint": "Only when people reach the bucket at a different address than the server does.",
+        "addressing": "Leave empty, or enter virtual when the service expects the bucket name in the host name."
+      },
+      "payments": {
+        "secret_key": "From the Moyasar dashboard. A test key (sk_test_) takes no real money. A live key only works from the server addresses allowed in the Moyasar dashboard.",
+        "webhook_secret": "The secret you set on the webhook in the Moyasar dashboard.",
+        "vat_percent": "Added to every pack price. Default: 15.",
+        "bank_details": "Shown to a company that chooses bank transfer: bank, account name and IBAN."
       }
+    },
+    "fieldLabels": {
+      "ai_veo": {
+        "project_id": "Google Cloud project ID",
+        "client_email": "Service account e-mail",
+        "private_key": "Service account private key",
+        "location": "Google Cloud region"
+      },
+      "hris_jisr": {
+        "api_key": "API key",
+        "secret": "API secret"
+      },
+      "storage": {
+        "secret_key": "Secret access key"
+      },
+      "payments": {
+        "secret_key": "Moyasar secret key"
+      }
+    },
+    "notes": {
+      "sso_entra": "Register this redirect address in the Microsoft app, as a Web platform: {url}. People sign in with Microsoft when their work e-mail is on your people list; one-time codes keep working.",
+      "hris_jisr": "Once connected, Reelearn reads your active employees from Jisr once a day: new people are added, names, titles and managers are updated, and people Jisr marks inactive are deactivated. Roles and settings you changed here are kept.",
+      "teams": "Reminders reach people as Teams activity notifications. Your Teams app must be published in your organisation; Reelearn installs it for each person the first time.",
+      "payments": "Set this webhook address in the Moyasar dashboard: {url}. Without a secret key, companies can still order by bank transfer and you mark the order paid."
+    },
+    "plannedHints": {
+      "hris_bayzat": "Bayzat does not publish an API yet. Until it does, add people with Import CSV on the People page."
+    },
+    "sync": {
+      "now": "Sync now",
+      "daily": "Also runs once a day.",
+      "done": "People list synced",
+      "title": "Jisr sync result",
+      "seen": "Active in Jisr",
+      "created": "Added",
+      "updated": "Updated",
+      "unchanged": "Unchanged",
+      "deactivated": "Deactivated",
+      "reactivated": "Brought back",
+      "skipped": "Skipped",
+      "skippedNone": "Nobody was skipped.",
+      "close": "Close"
     }
   },
   "audit": {
@@ -1358,7 +1457,9 @@
       "asr": "Transcription",
       "whatsapp": "WhatsApp Business",
       "email": "E-mail",
-      "push": "Push notifications (Firebase)"
+      "push": "Push notifications (Firebase)",
+      "ai_veo": "Veo",
+      "payments": "Payments (Moyasar)"
     },
     "roles": {
       "ai_muse": "Writes, transcribes, makes keyframes",
@@ -1369,7 +1470,9 @@
       "asr": "Transcripts",
       "whatsapp": "Sign-in codes, daily minute and reminders",
       "email": "Sign-in codes and review requests by e-mail",
-      "push": "Sends reminders to the phone app, for every company"
+      "push": "Sends reminders to the phone app, for every company",
+      "ai_veo": "Video clips for motion-style reels",
+      "payments": "Card payment for topic packs"
     }
   },
   "quality": {
@@ -1498,10 +1601,42 @@
       },
       "remove": {
         "title": "Delete \"{name}\"?",
-        "body": "The pack is removed for good. A pack a company has installed cannot be deleted; retire it instead.",
+        "body": "The pack is removed for good. A pack a company has installed or ordered cannot be deleted; retire it instead.",
         "keep": "Keep it",
         "confirm": "Delete pack",
         "done": "Pack deleted"
+      },
+      "price": "Price",
+      "priceFor": "Price of \"{name}\" in SAR before VAT",
+      "priceHint": "SAR before VAT. Empty is free.",
+      "priceInvalid": "Enter 0 for free, or SAR 1 or more.",
+      "priceSaved": "Price saved",
+      "setPrice": "Set price",
+      "free": "Free",
+      "orders": {
+        "title": "Pack orders",
+        "hint": "Card payments settle by themselves. Mark a bank-transfer order paid when the money is in; that unlocks the pack for the company.",
+        "empty": "No orders yet",
+        "company": "Company",
+        "pack": "Pack",
+        "reference": "Reference",
+        "method": "Method",
+        "total": "Total",
+        "status": "Status",
+        "methods": {
+          "online": "Card",
+          "bank_transfer": "Bank transfer"
+        },
+        "markPaid": "Mark paid",
+        "cancel": "Cancel",
+        "markTitle": "Mark order {reference} paid?",
+        "markBody": "{company} gets \"{pack}\" as soon as you confirm. Do this only when {amount} has arrived.",
+        "note": "Note",
+        "noteHint": "Optional, such as the bank's transfer reference.",
+        "confirm": "Payment received",
+        "keep": "Not yet",
+        "paidToast": "Order marked paid",
+        "cancelledToast": "Order cancelled"
       }
     }
   },
@@ -1798,6 +1933,35 @@
       "adds": "This copies {topics, plural, one {# topic} other {# topics}} and {reels, plural, one {# reel} other {# reels}} into your company.",
       "review": "The reels arrive in review. Your own L&D and subject expert approve each one before anyone sees it.",
       "install": "Install pack"
+    },
+    "free": "Free",
+    "price": "{amount} before VAT",
+    "vat": "VAT {amount}",
+    "total": "Total {amount}",
+    "bought": "Bought",
+    "payByCard": "Pay by card",
+    "payByTransfer": "Pay by bank transfer",
+    "requestNote": "An order is a payment request. The tax invoice is sent separately once the payment is in.",
+    "order": {
+      "title": "Order {reference}",
+      "totalDue": "To pay: {amount}",
+      "card": "Waiting for the card payment.",
+      "transfer": "Send the transfer and quote {reference}. The pack unlocks when Reelearn confirms the payment.",
+      "bankDetails": "Transfer to",
+      "noBankDetails": "Reelearn will send you the transfer details.",
+      "openPage": "Open payment page",
+      "check": "Check payment",
+      "cancel": "Cancel order",
+      "cancelled": "Order cancelled",
+      "stillPending": "The payment has not arrived yet.",
+      "paid": "Payment received. You can install the pack now.",
+      "closed": "This order is {status}."
+    },
+    "statuses": {
+      "pending": "Waiting for payment",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "expired": "Expired"
     }
   }
 }

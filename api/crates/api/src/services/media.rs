@@ -11,7 +11,7 @@ pub async fn signed_url(state: &AppState, key: Option<&str>) -> Option<String> {
     if let Some(url) = state.cache.get_string(&keys::media(key)).await {
         return Some(url);
     }
-    let url = state.storage.presign_get(key);
+    let url = crate::services::storage::presign_get(state, key).await;
     state
         .cache
         .set_string(&keys::media(key), &url, MEDIA_CACHE_TTL)

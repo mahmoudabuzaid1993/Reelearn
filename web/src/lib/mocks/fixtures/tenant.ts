@@ -187,20 +187,20 @@ export function meFor(user: User): Me {
 }
 
 export const integrations: Integration[] = [
-  { kind: "hris_jisr", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
+  { kind: "hris_jisr", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
   { kind: "hris_bayzat", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
-  { kind: "sso_entra", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
+  { kind: "sso_entra", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
   { kind: "whatsapp", status: "connected", last_sync_at: "2026-10-29T06:00:00Z", last_error: null, available: true, public_config: { phone_number_id: "105500012000", template_otp: "signin_code", template_language: "ar" } },
   { kind: "email", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
-  { kind: "teams", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
+  { kind: "teams", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
   { kind: "ai_muse", status: "connected", last_sync_at: null, last_error: null, available: true, public_config: { model: "muse-spark-1.3" } },
   { kind: "ai_claude", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: { model: "claude-sonnet-5-5" } },
   { kind: "ai_typesafe", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
   { kind: "ai_higgsfield", status: "connected", last_sync_at: null, last_error: null, available: true, public_config: { model: "kling-video/v3.0/pro/text-to-video" } },
-  { kind: "ai_veo", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
+  { kind: "ai_veo", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
   { kind: "voice", status: "connected", last_sync_at: null, last_error: null, available: true, public_config: { provider: "elevenlabs", default_voice: "EXAVITQu4vr4xnSDxMaL" } },
   { kind: "asr", status: "connected", last_sync_at: null, last_error: null, available: true, public_config: { provider: "openai", model: "whisper-1" } },
-  { kind: "storage", status: "disconnected", last_sync_at: null, last_error: null, available: false, public_config: {} },
+  { kind: "storage", status: "disconnected", last_sync_at: null, last_error: null, available: true, public_config: {} },
 ];
 
 export const dashboard: Dashboard = {

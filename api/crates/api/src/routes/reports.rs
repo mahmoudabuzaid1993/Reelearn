@@ -205,7 +205,7 @@ async fn download(
         .file_key
         .ok_or_else(|| ApiError::Conflict("export has no file".into()))?;
     Ok(Json(Download {
-        url: state.storage.presign_get(&key),
+        url: crate::services::storage::presign_get(&state, &key).await,
         expires_at: Utc::now()
             + chrono::Duration::from_std(crate::s3::DOWNLOAD_TTL).unwrap_or_default(),
     }))

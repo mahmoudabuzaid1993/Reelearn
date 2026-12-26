@@ -5,12 +5,14 @@ export const AI_PROVIDERS = ["ai_muse", "ai_claude", "ai_typesafe"] as const;
 /** Media and messaging providers that also resolve per company. */
 export const MEDIA_PROVIDERS = ["ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
 /** Providers billed per message by their own vendor, so they carry no price fields. */
-export const UNPRICED: readonly string[] = ["whatsapp", "email", "push"];
+export const UNPRICED: readonly string[] = ["whatsapp", "email", "push", "payments", "ai_veo"];
 export const ALL_PROVIDERS = [...AI_PROVIDERS, ...MEDIA_PROVIDERS] as const;
 export type ProviderKind = (typeof ALL_PROVIDERS)[number];
 /** Set once by the platform operator for every company; a company never holds its own key. */
-export const PLATFORM_ONLY_PROVIDERS = ["push"] as const;
-export const PLATFORM_PROVIDERS = [...ALL_PROVIDERS, ...PLATFORM_ONLY_PROVIDERS] as const;
+export const PLATFORM_ONLY_PROVIDERS = ["push", "payments"] as const;
+/** Keys the platform or a company can hold that are outside a company's routing and access list. */
+export const EXTRA_PROVIDERS = ["ai_veo"] as const;
+export const PLATFORM_PROVIDERS = [...ALL_PROVIDERS, ...EXTRA_PROVIDERS, ...PLATFORM_ONLY_PROVIDERS] as const;
 export type PlatformProviderKind = (typeof PLATFORM_PROVIDERS)[number];
 
 /** What a company admin is told about one provider. */
@@ -101,6 +103,14 @@ export const PROVIDER_FIELDS: Record<PlatformProviderKind, { name: string; secre
     { name: "base_url", optional: true },
     { name: "webhook_secret", secret: true, optional: true },
   ],
+  // Veo runs on Google Cloud; the three values come from a service account key file.
+  ai_veo: [
+    { name: "project_id" },
+    { name: "client_email" },
+    { name: "private_key", secret: true },
+    { name: "location", optional: true },
+    { name: "model", optional: true },
+  ],
   voice: [
     { name: "api_key", secret: true },
     { name: "default_voice" },
@@ -138,7 +148,42 @@ export const PROVIDER_FIELDS: Record<PlatformProviderKind, { name: string; secre
   ],
   // The three values come from the Firebase service account file.
   push: [{ name: "project_id" }, { name: "client_email" }, { name: "private_key", secret: true }],
+  // Topic packs are sold by the platform, so the payment account is the platform's.
+  payments: [
+    { name: "secret_key", secret: true },
+    { name: "webhook_secret", secret: true, optional: true },
+    { name: "vat_percent", optional: true },
+    { name: "bank_details", optional: true },
+  ],
 };
+
+type FieldSpec = { name: string; secret?: boolean; optional?: boolean };
+
+/** Integrations only a company sets up: sign-in, HR, Teams and its own storage. */
+export const COMPANY_FIELDS: Record<"sso_entra" | "hris_jisr" | "teams" | "storage", FieldSpec[]> = {
+  sso_entra: [{ name: "tenant_id" }, { name: "client_id" }, { name: "client_secret", secret: true }],
+  hris_jisr: [{ name: "slug" }, { name: "api_key", secret: true }, { name: "secret", secret: true }],
+  teams: [{ name: "tenant_id" }, { name: "client_id" }, { name: "client_secret", secret: true }, { name: "teams_app_id" }, { name: "entity_id", optional: true }],
+  storage: [
+    { name: "bucket" },
+    { name: "access_key" },
+    { name: "secret_key", secret: true },
+    { name: "region", optional: true },
+    { name: "endpoint", optional: true },
+    { name: "public_endpoint", optional: true },
+    { name: "addressing", optional: true },
+  ],
+};
+
+type LabelTranslator = { has: (key: never) => boolean; (key: never): string };
+
+/** A field's label: the integration's own wording first, then the shared one, then the raw name. */
+export function fieldLabel(t: LabelTranslator, kind: string, name: string): string {
+  for (const key of [`fieldLabels.${kind}.${name}`, `fields.${name}`]) {
+    if (t.has(key as never)) return t(key as never);
+  }
+  return name.replace(/_/g, " ");
+}
 
 export const PRICE_FIELDS = ["price_input_per_mtok", "price_output_per_mtok", "price_per_call"] as const;
 

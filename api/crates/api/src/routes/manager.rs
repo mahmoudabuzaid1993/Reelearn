@@ -161,7 +161,9 @@ async fn nudges(
         let Some(user) = users::find(tx.conn(), *user_id).await? else {
             continue;
         };
-        let channel = if user.delivery_channel.includes_whatsapp() {
+        let channel = if user.delivery_channel == Channel::Teams {
+            Channel::Teams
+        } else if user.delivery_channel.includes_whatsapp() {
             Channel::Whatsapp
         } else {
             Channel::App

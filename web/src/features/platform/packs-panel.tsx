@@ -3,10 +3,10 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { usePlatformTenants } from "@/lib/api/hooks/ai";
-import { useCreatePack, useDeletePack, usePlatformPacks, useSetPackGrants, useUpdatePack } from "@/lib/api/hooks/packs";
+import { useCancelOrderAsOperator, useCreatePack, useDeletePack, useMarkOrderPaid, usePlatformOrders, usePlatformPacks, useSetPackGrants, useUpdatePack } from "@/lib/api/hooks/packs";
 import { useTenant } from "@/lib/api/hooks/tenant";
 import { useTopics } from "@/lib/api/hooks/topics";
-import type { Pack } from "@/lib/api/types";
+import type { Pack, PackOrder } from "@/lib/api/types";
 import { formatNumber } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import { SkeletonRows } from "@/components/ui/skeleton";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { monthKey } from "@/features/ai/logic/ai";
-import { nextPackStatus, packName, packTone, toggleId } from "@/features/packs/logic/packs";
+import { formatMoney, nextPackStatus, orderTone, packName, packTone, parsePrice, priceInput, toggleId } from "@/features/packs/logic/packs";
 
 /** Topic packs: ready-made content the operator publishes for companies to install. */
 export function PacksPanel() {
@@ -32,8 +32,10 @@ export function PacksPanel() {
   const [creating, setCreating] = useState(false);
   const [granting, setGranting] = useState<Pack | null>(null);
   const [deleting, setDeleting] = useState<Pack | null>(null);
+  const [pricing, setPricing] = useState<Pack | null>(null);
 
   return (
+    <div className="flex flex-col gap-6">
     <Card>
       <CardHeader
         title={t("title")}
@@ -60,6 +62,7 @@ export function PacksPanel() {
                 <Th>{t("openToAll")}</Th>
                 <Th className="text-end">{t("granted")}</Th>
                 <Th className="text-end">{t("installs")}</Th>
+                <Th className="text-end">{t("price")}</Th>
                 <Th />
               </Tr>
             </thead>
@@ -87,8 +90,14 @@ export function PacksPanel() {
                     </Td>
                     <Td className="text-end tabular-nums">{pack.open_to_all ? t("everyone") : formatNumber(pack.granted_to.length, locale)}</Td>
                     <Td className="text-end tabular-nums">{formatNumber(pack.installs, locale)}</Td>
+                    <Td className="whitespace-nowrap text-end tabular-nums" data-testid="pack-price">
+                      {pack.price_halalas === 0 ? t("free") : formatMoney(pack.price_halalas, pack.currency, locale)}
+                    </Td>
                     <Td>
                       <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" onClick={() => setPricing(pack)}>
+                          {t("setPrice")}
+                        </Button>
                         <Button
                           size="sm"
                           variant={next === "published" ? "secondary" : "ghost"}
@@ -116,7 +125,176 @@ export function PacksPanel() {
       {creating ? <CreatePackDialog onClose={() => setCreating(false)} /> : null}
       {granting ? <GrantsDialog pack={granting} onClose={() => setGranting(null)} /> : null}
       {deleting ? <DeletePackDialog pack={deleting} onClose={() => setDeleting(null)} /> : null}
+      {pricing ? <PriceDialog pack={pricing} onClose={() => setPricing(null)} /> : null}
     </Card>
+    <OrdersCard />
+    </div>
+  );
+}
+
+function PriceDialog({ pack, onClose }: { pack: Pack; onClose: () => void }) {
+  const t = useTranslations("platform.packs");
+  const tc = useTranslations("common");
+  const { toast } = useToast();
+  const update = useUpdatePack();
+  const [value, setValue] = useState(priceInput(pack.price_halalas));
+  const [touched, setTouched] = useState(false);
+  const halalas = parsePrice(value);
+  const submit = () => {
+    setTouched(true);
+    if (halalas === null) return;
+    update.mutate(
+      { id: pack.id, body: { price_halalas: halalas } },
+      {
+        onSuccess: () => {
+          toast({ title: t("priceSaved"), tone: "success" });
+          onClose();
+        },
+      },
+    );
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t("priceFor", { name: pack.name })}
+      footer={
+        <>
+          <Button onClick={onClose}>{tc("cancel")}</Button>
+          <Button variant="primary" loading={update.isPending} onClick={submit}>
+            {tc("save")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <Field label={t("price")} hint={t("priceHint")} error={touched && halalas === null ? t("priceInvalid") : undefined}>
+          {({ id, describedBy, invalid }) => (
+            <Input id={id} dir="ltr" inputMode="decimal" aria-describedby={describedBy} aria-invalid={invalid} value={value} onChange={(e) => setValue(e.target.value)} />
+          )}
+        </Field>
+        {update.error ? <ErrorNotice error={update.error} /> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+/** Every company's orders. A bank transfer is settled here, by a person who saw the money arrive. */
+function OrdersCard() {
+  const t = useTranslations("platform.packs.orders");
+  const tp = useTranslations("packs");
+  const locale = useLocale();
+  const { toast } = useToast();
+  const query = usePlatformOrders();
+  const cancel = useCancelOrderAsOperator();
+  const [marking, setMarking] = useState<PackOrder | null>(null);
+  return (
+    <Card data-testid="platform-orders">
+      <CardHeader title={t("title")} description={t("hint")} />
+      <CardBody className="flex flex-col gap-3">
+        {query.isPending ? (
+          <SkeletonRows rows={2} />
+        ) : query.isError ? (
+          <ErrorNotice error={query.error} onRetry={() => void query.refetch()} />
+        ) : query.data.items.length === 0 ? (
+          <EmptyState title={t("empty")} />
+        ) : (
+          <Table>
+            <thead>
+              <Tr>
+                <Th>{t("company")}</Th>
+                <Th>{t("pack")}</Th>
+                <Th>{t("reference")}</Th>
+                <Th>{t("method")}</Th>
+                <Th className="text-end">{t("total")}</Th>
+                <Th>{t("status")}</Th>
+                <Th />
+              </Tr>
+            </thead>
+            <tbody>
+              {query.data.items.map((order) => (
+                <Tr key={order.id} data-testid={`order-${order.reference}`}>
+                  <Td className="font-medium">{order.tenant_name}</Td>
+                  <Td>{order.pack_name}</Td>
+                  <Td dir="ltr" className="tabular-nums">
+                    {order.reference}
+                  </Td>
+                  <Td>{t(`methods.${order.method}`)}</Td>
+                  <Td className="whitespace-nowrap text-end tabular-nums">{formatMoney(order.total_halalas, order.currency, locale)}</Td>
+                  <Td>
+                    <Badge tone={orderTone(order.status)}>{tp(`statuses.${order.status}`)}</Badge>
+                  </Td>
+                  <Td>
+                    {order.status === "pending" ? (
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" variant="secondary" onClick={() => setMarking(order)}>
+                          {t("markPaid")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="quiet"
+                          loading={cancel.isPending && cancel.variables === order.id}
+                          onClick={() => cancel.mutate(order.id, { onSuccess: () => toast({ title: t("cancelledToast"), tone: "success" }) })}
+                        >
+                          {t("cancel")}
+                        </Button>
+                      </div>
+                    ) : null}
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+        {cancel.error ? <ErrorNotice error={cancel.error} /> : null}
+      </CardBody>
+      {marking ? <MarkPaidDialog order={marking} onClose={() => setMarking(null)} /> : null}
+    </Card>
+  );
+}
+
+function MarkPaidDialog({ order, onClose }: { order: PackOrder; onClose: () => void }) {
+  const t = useTranslations("platform.packs.orders");
+  const locale = useLocale();
+  const { toast } = useToast();
+  const mark = useMarkOrderPaid();
+  const [note, setNote] = useState("");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={t("markTitle", { reference: order.reference })}
+      footer={
+        <>
+          <Button onClick={onClose}>{t("keep")}</Button>
+          <Button
+            variant="primary"
+            loading={mark.isPending}
+            onClick={() =>
+              mark.mutate(
+                { orderId: order.id, note: note.trim() || undefined },
+                {
+                  onSuccess: () => {
+                    toast({ title: t("paidToast"), tone: "success" });
+                    onClose();
+                  },
+                },
+              )
+            }
+          >
+            {t("confirm")}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-ink">{t("markBody", { company: order.tenant_name, pack: order.pack_name, amount: formatMoney(order.total_halalas, order.currency, locale) })}</p>
+        <Field label={t("note")} hint={t("noteHint")}>
+          {({ id, describedBy }) => <Input id={id} aria-describedby={describedBy} value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />}
+        </Field>
+        {mark.error ? <ErrorNotice error={mark.error} /> : null}
+      </div>
+    </Dialog>
   );
 }
 

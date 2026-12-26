@@ -154,7 +154,16 @@
   "whyThis": "Why am I seeing this",
   "remembered": "Remembered.",
   "notQuite": "Not quite.",
-  "comesBackOn": "Comes back on {date}",
+    "comesBackTomorrow": "Comes back tomorrow",
+  "comesBackOnDay": "Comes back on {day}",
+  "@comesBackOnDay": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+"comesBackOn": "Comes back on {date}",
   "@comesBackOn": {
     "placeholders": {
       "date": {

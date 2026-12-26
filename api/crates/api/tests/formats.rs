@@ -1096,3 +1096,529 @@ async fn the_demo_has_a_decision_reel_and_a_series(pool: PgPool) {
     );
     assert_eq!(out["outcome_duration_ms"], 15000);
 }
+
+// ---------------------------------------------------------------- paid packs
+
+/// A stand-in for Moyasar: it makes invoices and says "paid" when the test tells it to.
+#[derive(Clone, Default)]
+struct Moyasar {
+    invoices: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
+    cancelled: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+impl Moyasar {
+    /// The customer pays `amount` on the invoice.
+    fn pay(&self, id: &str, amount: i64) {
+        for inv in self.invoices.lock().unwrap().iter_mut() {
+            if inv["id"] == id {
+                inv["status"] = json!("paid");
+                inv["amount"] = json!(amount);
+                inv["payments"] = json!([{ "id": "pay_77", "status": "paid" }]);
+            }
+        }
+    }
+}
+
+async fn moyasar() -> (Moyasar, String) {
+    use axum::extract::{Path as P, State as S};
+    use axum::routing::{get as g, post as p, put as u};
+    let m = Moyasar::default();
+    let authed = |h: &axum::http::HeaderMap| {
+        // HTTP Basic, the secret key as the user name and no password.
+        h.get("authorization").and_then(|v| v.to_str().ok()) == Some("Basic c2tfdGVzdF9hYmM6")
+    };
+    let refuse = || {
+        (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(
+                json!({ "type": "authentication_error", "message": "Invalid authorization credentials" }),
+            ),
+        )
+    };
+    let router = Router::new()
+        .route(
+            "/invoices",
+            p(
+                move |S(m): S<Moyasar>,
+                      h: axum::http::HeaderMap,
+                      axum::Json(b): axum::Json<Value>| async move {
+                    if !authed(&h) {
+                        return refuse();
+                    }
+                    let mut all = m.invoices.lock().unwrap();
+                    let id = format!("inv_{}", all.len() + 1);
+                    let mut inv = b.clone();
+                    inv["id"] = json!(id);
+                    inv["status"] = json!("initiated");
+                    inv["url"] = json!(format!("https://pay.example/{id}"));
+                    inv["payments"] = json!([]);
+                    all.push(inv.clone());
+                    (StatusCode::CREATED, axum::Json(inv))
+                },
+            )
+            .get(move |h: axum::http::HeaderMap| async move {
+                if authed(&h) {
+                    (StatusCode::OK, axum::Json(json!({ "invoices": [] })))
+                } else {
+                    refuse()
+                }
+            }),
+        )
+        .route(
+            "/invoices/{id}",
+            g(move |S(m): S<Moyasar>, P(id): P<String>| async move {
+                match m
+                    .invoices
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|i| i["id"] == id.as_str())
+                {
+                    Some(i) => (StatusCode::OK, axum::Json(i.clone())),
+                    None => (
+                        StatusCode::NOT_FOUND,
+                        axum::Json(json!({ "message": "not found" })),
+                    ),
+                }
+            }),
+        )
+        .route(
+            "/invoices/{id}/cancel",
+            u(move |S(m): S<Moyasar>, P(id): P<String>| async move {
+                m.cancelled.lock().unwrap().push(id);
+                axum::Json(json!({}))
+            }),
+        )
+        .with_state(m.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move { axum::serve(listener, router).await.expect("serve") });
+    (m, format!("http://{addr}"))
+}
+
+/// A published pack for sale to every company at SAR 1,000 before VAT.
+async fn priced_pack(app: &App, admin: &str) -> String {
+    let (_, me) = get(app, "/admin/tenant", admin).await;
+    let (_, topics) = get(app, "/admin/topics", admin).await;
+    let topic_ids: Vec<Value> = topics
+        .as_array()
+        .expect("topics")
+        .iter()
+        .map(|t| t["id"].clone())
+        .collect();
+    let (s, pack) = post(app, "/platform/packs", Some(admin), json!({ "tenant_id": me["id"], "topic_ids": topic_ids, "name": "Customer service", "open_to_all": true })).await;
+    assert_eq!(s, StatusCode::CREATED, "{pack}");
+    let id = pack["id"].as_str().expect("id").to_string();
+    assert_eq!(
+        pack["price_halalas"], 0,
+        "a pack is free until it is priced"
+    );
+    let (s, _) = patch(
+        app,
+        &format!("/platform/packs/{id}"),
+        admin,
+        json!({ "price_halalas": 50 }),
+    )
+    .await;
+    assert_eq!(
+        s,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "under one riyal cannot be charged"
+    );
+    let (s, v) = patch(
+        app,
+        &format!("/platform/packs/{id}"),
+        admin,
+        json!({ "status": "published", "price_halalas": 100_000 }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v["price_halalas"], 100_000);
+    id
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn a_priced_pack_is_paid_by_bank_transfer_before_it_installs(pool: PgPool) {
+    let app = app(pool.clone()).await;
+    let admin = login(&app, NOURA).await;
+    let (omar, _) = other_company(&app).await;
+    let pack_id = priced_pack(&app, &admin).await;
+    let (s, v) = put(
+        &app,
+        "/platform/integrations/payments",
+        &admin,
+        json!({ "bank_details": "Bank X, IBAN SA00 0000", "vat_percent": "15" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+
+    // Offered with its price and VAT, not installable yet, and no card payment without a key.
+    let (_, offered) = get(&app, "/admin/packs", &omar).await;
+    let p = &offered["items"][0];
+    assert_eq!(
+        (
+            p["price_halalas"].as_i64(),
+            p["vat_halalas"].as_i64(),
+            p["total_halalas"].as_i64()
+        ),
+        (Some(100_000), Some(15_000), Some(115_000)),
+        "{p}"
+    );
+    assert_eq!(p["entitled"], false);
+    assert_eq!(p["online_payment"], false);
+    let (s, _) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/install"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::PAYMENT_REQUIRED);
+    let (s, v) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "online", "return_url": "http://localhost:3000/packs" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+
+    // An order by bank transfer shows where to pay and what to quote.
+    let (s, order) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "bank_transfer" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{order}");
+    assert_eq!(order["status"], "pending");
+    assert_eq!(order["total_halalas"], 115_000);
+    assert_eq!(order["bank_details"], "Bank X, IBAN SA00 0000");
+    assert!(order["reference"].as_str().unwrap().starts_with("RL-"));
+    let order_id = order["id"].as_str().unwrap().to_string();
+    let (_, offered) = get(&app, "/admin/packs", &omar).await;
+    assert_eq!(offered["items"][0]["order"]["id"], order["id"]);
+
+    // Ordering again replaces the open order instead of piling up.
+    let (s, second) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "bank_transfer" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED);
+    let (_, mine) = get(&app, "/admin/pack-orders", &omar).await;
+    let statuses: Vec<&str> = mine["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| o["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, vec!["pending", "cancelled"]);
+    assert_ne!(second["id"].as_str().unwrap(), order_id);
+    let order_id = second["id"].as_str().unwrap().to_string();
+
+    // A company cannot settle its own order, and sees only its own.
+    let (s, _) = post(
+        &app,
+        &format!("/platform/pack-orders/{order_id}/mark-paid"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let (_, theirs) = get(&app, "/admin/pack-orders", &admin).await;
+    assert_eq!(theirs["items"].as_array().map(Vec::len), Some(0));
+    let (s, _) = post(
+        &app,
+        &format!("/admin/pack-orders/{order_id}/cancel"),
+        Some(&admin),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+
+    // The operator sees it with the company's name and confirms the transfer.
+    let (_, all) = get(&app, "/platform/pack-orders", &admin).await;
+    assert_eq!(all["items"][0]["tenant_name"], "Other Co");
+    let (s, paid) = post(
+        &app,
+        &format!("/platform/pack-orders/{order_id}/mark-paid"),
+        Some(&admin),
+        json!({ "note": "transfer 4471" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{paid}");
+    assert_eq!(paid["status"], "paid");
+    assert!(paid["bank_details"].is_null(), "nothing left to pay");
+    let (s, _) = post(
+        &app,
+        &format!("/platform/pack-orders/{order_id}/mark-paid"),
+        Some(&admin),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CONFLICT);
+
+    // Now it installs, and it cannot be bought twice.
+    let (_, offered) = get(&app, "/admin/packs", &omar).await;
+    assert_eq!(offered["items"][0]["entitled"], true);
+    assert!(offered["items"][0]["order"].is_null());
+    let (s, done) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/install"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{done}");
+    let (s, _) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "bank_transfer" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(
+        delete(&app, &format!("/platform/packs/{pack_id}"), &admin).await,
+        StatusCode::CONFLICT
+    );
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn a_priced_pack_is_paid_online_only_when_the_provider_says_so(pool: PgPool) {
+    let (bank, base) = moyasar().await;
+    let app = app(pool.clone()).await;
+    let admin = login(&app, NOURA).await;
+    let (omar, _) = other_company(&app).await;
+    let pack_id = priced_pack(&app, &admin).await;
+    let (s, v) = put(
+        &app,
+        "/platform/integrations/payments",
+        &admin,
+        json!({ "secret_key": "sk_test_abc", "webhook_secret": "hook-1", "base_url": base }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let saved = v
+        .as_array()
+        .expect("list")
+        .iter()
+        .find(|i| i["kind"] == "payments")
+        .cloned()
+        .expect("payments row");
+    assert_eq!(saved["status"], "connected", "{saved}");
+    assert_eq!(saved["public_config"]["secret_key"], "••••");
+    assert_eq!(saved["public_config"]["webhook_secret"], "••••");
+    let (s, t) = post(
+        &app,
+        "/platform/integrations/payments/test",
+        Some(&admin),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(t["ok"], true, "{t}");
+    // The payment account is the platform's: a company cannot set one.
+    let (s, _) = put(
+        &app,
+        "/admin/integrations/payments",
+        &omar,
+        json!({ "secret_key": "sk_test_abc" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // The buyer may only be sent back to the console.
+    let (s, _) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "online", "return_url": "https://evil.example/x" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    let (s, order) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "online", "return_url": "http://localhost:3000/packs" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{order}");
+    assert_eq!(order["checkout_url"], "https://pay.example/inv_1");
+    let order_id = order["id"].as_str().unwrap().to_string();
+    let sent = bank.invoices.lock().unwrap()[0].clone();
+    assert_eq!(sent["amount"], 115_000);
+    assert_eq!(sent["currency"], "SAR");
+    assert_eq!(
+        sent["callback_url"],
+        "http://localhost:8080/v1/webhooks/moyasar"
+    );
+    assert_eq!(
+        sent["success_url"],
+        format!("http://localhost:3000/packs?order={order_id}")
+    );
+    assert_eq!(sent["metadata"]["reference"], order["reference"]);
+
+    // Coming back from the payment page proves nothing: Moyasar still says unpaid.
+    let (s, o) = post(
+        &app,
+        &format!("/admin/pack-orders/{order_id}/refresh"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(o["status"], "pending");
+    // Neither does a message claiming to be paid, nor one with the wrong secret.
+    let (s, _) = post(
+        &app,
+        "/webhooks/moyasar",
+        None,
+        json!({ "id": "inv_1", "status": "paid", "amount": 115_000 }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, _) = post(&app, "/webhooks/moyasar", None, json!({ "type": "payment_paid", "secret_token": "guess", "data": { "invoice_id": "inv_1" } })).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/install"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::PAYMENT_REQUIRED);
+
+    // Paid, but less than the total: nothing is granted.
+    bank.pay("inv_1", 100);
+    let (_, o) = post(
+        &app,
+        &format!("/admin/pack-orders/{order_id}/refresh"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(o["status"], "pending", "{o}");
+
+    // Paid in full: the webhook is enough, with no one signed in.
+    bank.pay("inv_1", 115_000);
+    let (s, _) = post(&app, "/webhooks/moyasar", None, json!({ "type": "payment_paid", "secret_token": "hook-1", "data": { "id": "pay_77", "invoice_id": "inv_1" } })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, mine) = get(&app, "/admin/pack-orders", &omar).await;
+    assert_eq!(mine["items"][0]["status"], "paid");
+    assert!(mine["items"][0]["checkout_url"].is_null());
+    let (s, done) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/install"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{done}");
+    // An unknown invoice is answered the same way.
+    let (s, _) = post(&app, "/webhooks/moyasar", None, json!({ "id": "inv_999" })).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../../db/migrations")]
+async fn cancelling_an_online_order_closes_its_payment_page(pool: PgPool) {
+    let (bank, base) = moyasar().await;
+    let app = app(pool.clone()).await;
+    let admin = login(&app, NOURA).await;
+    let (omar, _) = other_company(&app).await;
+    let pack_id = priced_pack(&app, &admin).await;
+    let (s, _) = put(
+        &app,
+        "/platform/integrations/payments",
+        &admin,
+        json!({ "secret_key": "sk_test_abc", "base_url": base }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, order) = post(
+        &app,
+        &format!("/admin/packs/{pack_id}/orders"),
+        Some(&omar),
+        json!({ "method": "online", "return_url": "http://localhost:3000/packs" }),
+    )
+    .await;
+    let order_id = order["id"].as_str().unwrap().to_string();
+    let (s, o) = post(
+        &app,
+        &format!("/admin/pack-orders/{order_id}/cancel"),
+        Some(&omar),
+        json!({}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{o}");
+    assert_eq!(o["status"], "cancelled");
+    assert_eq!(
+        bank.cancelled.lock().unwrap().clone(),
+        vec!["inv_1".to_string()]
+    );
+
+    // Money that arrives for a closed order still counts: the customer paid.
+    bank.pay("inv_1", 115_000);
+    let (s, _) = post(&app, "/webhooks/moyasar", None, json!({ "id": "inv_1" })).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, mine) = get(&app, "/admin/pack-orders", &omar).await;
+    assert_eq!(mine["items"][0]["status"], "paid");
+
+    // A wrong key is refused when the order is placed, and no order is left behind.
+    let (omar2_pack, _) = (priced_pack_named(&app, &admin, "Safety").await, ());
+    let (s, _) = put(
+        &app,
+        "/platform/integrations/payments",
+        &admin,
+        json!({ "secret_key": "sk_test_wrong" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let (s, v) = post(
+        &app,
+        &format!("/admin/packs/{omar2_pack}/orders"),
+        Some(&omar),
+        json!({ "method": "online", "return_url": "http://localhost:3000/packs" }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    assert!(v.to_string().contains("refused the secret key"), "{v}");
+    let (_, mine) = get(&app, "/admin/pack-orders", &omar).await;
+    assert_eq!(mine["items"].as_array().map(Vec::len), Some(1));
+}
+
+async fn priced_pack_named(app: &App, admin: &str, name: &str) -> String {
+    let (_, me) = get(app, "/admin/tenant", admin).await;
+    let (_, topics) = get(app, "/admin/topics", admin).await;
+    let topic_ids: Vec<Value> = topics
+        .as_array()
+        .expect("topics")
+        .iter()
+        .map(|t| t["id"].clone())
+        .collect();
+    let (s, pack) = post(
+        app,
+        "/platform/packs",
+        Some(admin),
+        json!({ "tenant_id": me["id"], "topic_ids": topic_ids, "name": name, "open_to_all": true }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{pack}");
+    let id = pack["id"].as_str().expect("id").to_string();
+    let (s, _) = patch(
+        app,
+        &format!("/platform/packs/{id}"),
+        admin,
+        json!({ "status": "published", "price_halalas": 20_000 }),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    id
+}

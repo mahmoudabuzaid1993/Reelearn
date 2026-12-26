@@ -32,6 +32,6 @@ export const IDS = {
   exports: { q3: uid(9, 1) },
   questions: { customerName: uid(10, 1), spill: uid(10, 2), cash: uid(10, 3), greeting: uid(10, 4), ladder: uid(10, 5), kyc: uid(10, 6), refund: uid(10, 7) },
   series: { firstWeek: uid(13, 1) },
-  packs: { retailEssentials: uid(14, 1), foodSafety: uid(14, 2) },
+  packs: { retailEssentials: uid(14, 1), foodSafety: uid(14, 2), customerService: uid(14, 3) },
   otherTenant: "0196f0a0-0000-7000-8000-00000000b001",
 } as const;

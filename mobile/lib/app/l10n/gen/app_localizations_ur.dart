@@ -274,6 +274,14 @@ class AppLocalizationsUr extends AppLocalizations {
   String get notQuite => 'بالکل نہیں۔';
 
   @override
+  String get comesBackTomorrow => 'کل واپس آئے گا';
+
+  @override
+  String comesBackOnDay(String day) {
+    return '$day کو واپس آئے گا';
+  }
+
+  @override
   String comesBackOn(String date) {
     return '$date کو واپس آئے گا';
   }

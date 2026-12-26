@@ -74,3 +74,5 @@ export type SeriesReel = NonNullable<Series["reels"]>[number];
 export type Pack = Schemas["Pack"];
 export type AvailablePack = Schemas["AvailablePack"];
 export type PackInstallResult = paths["/admin/packs/{pack_id}/install"]["post"]["responses"]["201"]["content"]["application/json"];
+export type PackOrder = Schemas["PackOrder"];
+export type HrisSyncReport = Schemas["HrisSyncReport"];

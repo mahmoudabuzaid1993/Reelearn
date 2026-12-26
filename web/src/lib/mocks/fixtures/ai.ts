@@ -14,8 +14,8 @@ export interface MockAi {
 }
 
 export const COMPANY_PROVIDERS = ["ai_claude", "ai_muse", "ai_typesafe", "ai_higgsfield", "voice", "asr", "whatsapp", "email"] as const;
-/** The platform's own list adds push, which no company holds a key for. */
-export const PROVIDERS = [...COMPANY_PROVIDERS, "push"] as const;
+/** The platform's own list adds push and payments, which no company holds a key for. */
+export const PROVIDERS = [...COMPANY_PROVIDERS, "ai_veo", "push", "payments"] as const;
 
 export function freshAi(): MockAi {
   return {
@@ -32,8 +32,10 @@ export function freshAi(): MockAi {
 
 const MODELS: Record<string, string> = { ai_claude: "claude-sonnet-5-5", ai_muse: "muse-spark-1.3", ai_typesafe: "jev-latest" };
 
-function hasKey(kind: string, cfg: Record<string, unknown> | undefined) {
+export function hasKey(kind: string, cfg: Record<string, unknown> | undefined) {
   if (!cfg) return false;
+  if (kind === "payments") return Boolean(cfg.secret_key);
+  if (kind === "ai_veo") return Boolean(cfg.project_id && cfg.client_email && cfg.private_key);
   if (kind === "whatsapp") return Boolean(cfg.access_token && cfg.phone_number_id);
   if (kind === "email") return Boolean(cfg.host && cfg.from);
   if (kind === "push") return Boolean(cfg.project_id && cfg.client_email && cfg.private_key);

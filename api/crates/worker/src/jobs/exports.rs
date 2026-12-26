@@ -70,13 +70,13 @@ pub async fn hrdf_export(
         .into_inner()
         .map_err(|e| JobError::Permanent(e.to_string()))?;
     let key = export_key(tenant_id, export_id, "csv");
-    match ctx
-        .state
-        .storage
+    match reelearn_api::services::storage::for_tenant(&ctx.state, tenant_id)
+        .await
         .put_bytes(&ctx.state.http, &key, "text/csv", bytes)
         .await
     {
         Ok(()) => {
+            reelearn_api::services::storage::wrote(&ctx.state, tenant_id, &key).await;
             exports::finish(tx.conn(), export_id, JobStatus::Done, Some(&key), None).await?;
             tx.commit().await?;
             Ok(JobOutcome::done(format!("{} rows → {key}", rows.len())))
@@ -127,13 +127,13 @@ pub async fn data_export(
     });
     let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| JobError::Permanent(e.to_string()))?;
     let key = export_key(tenant_id, export_id, "json");
-    match ctx
-        .state
-        .storage
+    match reelearn_api::services::storage::for_tenant(&ctx.state, tenant_id)
+        .await
         .put_bytes(&ctx.state.http, &key, "application/json", bytes)
         .await
     {
         Ok(()) => {
+            reelearn_api::services::storage::wrote(&ctx.state, tenant_id, &key).await;
             exports::finish(tx.conn(), export_id, JobStatus::Done, Some(&key), None).await?;
             tx.commit().await?;
             Ok(JobOutcome::done(format!("personal data → {key}")))

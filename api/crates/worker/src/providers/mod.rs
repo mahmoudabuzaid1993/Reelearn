@@ -11,6 +11,7 @@ pub mod jev;
 pub mod muse;
 pub mod real;
 pub mod vendors;
+pub mod veo;
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -682,6 +683,8 @@ pub struct Providers {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Slots {
     pub video: Option<&'static str>,
+    /// The provider that renders motion-style reels, when it is not the main one (Veo).
+    pub video_motion: Option<&'static str>,
     pub voice: Option<&'static str>,
     pub asr: Option<&'static str>,
 }
@@ -832,6 +835,29 @@ impl Providers {
                 used(c, &mut p);
             }
             _ => {}
+        }
+
+        // Veo takes the motion-style reels when a key for it is there; the rest stay with the
+        // main video provider, which also keeps them if Veo is not set up.
+        match r.get("ai_veo") {
+            Ok(c) => match veo::VeoRenderer::from_config(http.clone(), &c.config) {
+                Ok(v) => {
+                    p.video = Arc::new(veo::StyleRouter {
+                        main: p.video.clone(),
+                        motion: Arc::new(v),
+                    });
+                    p.slots.video_motion = Some(c.kind);
+                    used(&c, &mut p);
+                }
+                Err(e) => tracing::warn!(error = %e, "Veo key is saved but cannot be used"),
+            },
+            Err(e) if e.blocks() => {
+                p.video = Arc::new(veo::StyleRouter {
+                    main: p.video.clone(),
+                    motion: Arc::new(blocked::Blocked::new(e.message)),
+                });
+            }
+            Err(_) => {}
         }
         match r.get("voice") {
             Ok(c) => {
