@@ -268,6 +268,18 @@ abstract class AppLocalizations {
   /// **'Send my code on WhatsApp'**
   String get sendCode;
 
+  /// No description provided for @microsoftSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Microsoft'**
+  String get microsoftSignIn;
+
+  /// No description provided for @microsoftSignInFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Microsoft sign-in didn\'t finish. Try again, or use your mobile number.'**
+  String get microsoftSignInFailed;
+
   /// No description provided for @phoneNotOnList.
   ///
   /// In en, this message translates to:

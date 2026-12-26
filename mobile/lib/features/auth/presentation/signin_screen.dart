@@ -101,6 +101,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   valid: isValidSaudiMobile(state.phoneLocal),
                   onChanged: ctrl.phoneChanged,
                   onSubmit: ctrl.sendCode,
+                  onMicrosoft: (state.tenant?.microsoftSignIn ?? false)
+                      ? ctrl.signInWithMicrosoft
+                      : null,
                 ),
               SignInStep.code => _CodeStep(
                   controller: _code,
@@ -150,6 +153,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         SignInErrorKind.expired => l.otpExpired,
         SignInErrorKind.tooMany => l.otpTooMany,
         SignInErrorKind.offline => l.offlineBanner,
+        SignInErrorKind.microsoft => e.reason == null || e.reason!.isEmpty
+            ? l.microsoftSignInFailed
+            : '${l.microsoftSignInFailed}\n${e.reason}',
         SignInErrorKind.generic => l.errorGeneric,
       };
 }
@@ -199,12 +205,16 @@ class _PhoneStep extends StatelessWidget {
     required this.valid,
     required this.onChanged,
     required this.onSubmit,
+    this.onMicrosoft,
   });
   final TextEditingController controller;
   final bool busy;
   final bool valid;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmit;
+
+  /// Set when the company signs in with Microsoft; the phone code stays available.
+  final VoidCallback? onMicrosoft;
 
   @override
   Widget build(BuildContext context) {
@@ -235,6 +245,18 @@ class _PhoneStep extends StatelessWidget {
           icon: const Icon(Icons.chat_outlined),
           label: Text(l.sendCode),
         ),
+        if (onMicrosoft != null) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const Key('microsoft-signin'),
+            onPressed: busy ? null : onMicrosoft,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            icon: const Icon(Icons.business_outlined),
+            label: Text(l.microsoftSignIn),
+          ),
+        ],
       ],
     );
   }

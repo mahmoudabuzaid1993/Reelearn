@@ -95,6 +95,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get sendCode => 'أرسل رمزي على واتساب';
 
   @override
+  String get microsoftSignIn => 'سجّل الدخول بحساب مايكروسوفت';
+
+  @override
+  String get microsoftSignInFailed =>
+      'لم يكتمل تسجيل الدخول بمايكروسوفت. حاول مرة أخرى، أو استخدم رقم جوالك.';
+
+  @override
   String get phoneNotOnList =>
       'هذا الرقم ليس في قائمة شركتك. اطلب من مديرك إضافتك.';
 

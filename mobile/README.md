@@ -97,6 +97,23 @@ flutter build appbundle --release --dart-define=API_BASE=https://<api-host>/v1 \
 * The token calls (`getToken`, `onTokenRefresh`) are marked deprecated in favour of
   registering by installation ID. Moving over is one change in the app and one on the server.
 
+## Microsoft sign-in
+
+When a company has connected Microsoft Entra in the console, the sign-in screen shows
+"Sign in with Microsoft" under the phone number. One-time codes stay available.
+
+- The app asks the API for the sign-in page (`POST /auth/sso/start` with
+  `return_to: reelearn://sso`), opens it in the system browser (`flutter_web_auth_2`:
+  ASWebAuthenticationSession on iOS, an Auth Tab on Android), and swaps the one-use ticket it
+  comes back with for a session (`POST /auth/sso/exchange`).
+- **iOS** needs no setup: the system shows "Reelearn wants to use microsoftonline.com to sign
+  in" before the browser opens.
+- **Android** receives `reelearn://sso` through the `CallbackActivity` entry in
+  `android/app/src/main/AndroidManifest.xml`. It is limited to the host `sso`, so company
+  links (`reelearn://t/...`) still open the app itself.
+- Nothing is configured in the app. The company's Entra app needs only the server's redirect
+  URI; see `docs/ai-providers.md`.
+
 ## Release signing (Android)
 
 Release builds read the upload keystore from `android/key.properties` (copy

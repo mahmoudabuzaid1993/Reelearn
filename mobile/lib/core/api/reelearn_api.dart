@@ -100,6 +100,18 @@ abstract class ReelearnApi {
     required String code,
     required DeviceInfo device,
   });
+
+  /// Starts a company sign-in; the answer is the page to open in the browser.
+  Future<String> startSso({
+    required String tenantSlug,
+    required String returnTo,
+  });
+
+  /// Swaps the one-use ticket the browser came back with for a session.
+  Future<TokenPair> exchangeSso({
+    required String ticket,
+    required DeviceInfo device,
+  });
   Future<TokenPair> refresh(String refreshToken);
   Future<void> logout({bool allDevices = false});
 

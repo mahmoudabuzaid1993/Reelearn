@@ -38,6 +38,12 @@ class AuthRepository {
   Future<OtpChallenge> requestOtp(String tenantSlug, String phoneE164) =>
       _api.requestOtp(tenantSlug: tenantSlug, phone: phoneE164);
 
+  Future<String> startSso(String tenantSlug, String returnTo) =>
+      _api.startSso(tenantSlug: tenantSlug, returnTo: returnTo);
+
+  Future<TokenPair> exchangeSso(String ticket) async =>
+      _api.exchangeSso(ticket: ticket, device: await deviceInfo());
+
   Future<TokenPair> verify(String challengeId, String code) async =>
       _api.verifyOtp(
         challengeId: challengeId,

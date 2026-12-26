@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/session.dart';
+import '../../../core/auth/web_auth.dart';
 import '../../../core/errors/app_error.dart';
 import '../data/auth_repository.dart';
 import '../domain/signin_state.dart';
@@ -79,6 +80,58 @@ class SignInController extends AutoDisposeNotifier<SignInState> {
         busy: false,
         error: err,
         locked: err.kind == SignInErrorKind.locked,
+      );
+    }
+  }
+
+  /// Company sign-in with Microsoft: the system browser opens, the person signs in there,
+  /// and the app comes back with a one-use ticket it swaps for a session.
+  Future<void> signInWithMicrosoft() async {
+    final tenant = state.tenant;
+    if (tenant == null || state.busy) return;
+    state = state.copyWith(busy: true, clearError: true);
+    try {
+      final page = await _repo.startSso(tenant.slug, ssoReturnAddress);
+      final back = await ref
+          .read(webAuthProvider)
+          .open(page, callbackScheme: Uri.parse(ssoReturnAddress).scheme);
+      if (back == null) {
+        // The person closed the browser: not an error.
+        state = state.copyWith(busy: false);
+        return;
+      }
+      final ticket = back.queryParameters['sso_ticket'];
+      if (ticket == null || ticket.isEmpty) {
+        state = state.copyWith(
+          busy: false,
+          error: SignInError(
+            SignInErrorKind.microsoft,
+            reason: back.queryParameters['sso_error'],
+          ),
+        );
+        return;
+      }
+      final pair = await _repo.exchangeSso(ticket);
+      await ref.read(sessionProvider.notifier).signedIn(pair);
+      state = state.copyWith(busy: false);
+    } on NetworkError {
+      state = state.copyWith(
+        busy: false,
+        error: const SignInError(SignInErrorKind.offline),
+      );
+    } on ApiError catch (e) {
+      state = state.copyWith(
+        busy: false,
+        error: SignInError(
+          SignInErrorKind.microsoft,
+          reason: e.detail,
+          requestId: e.requestId,
+        ),
+      );
+    } on Object {
+      state = state.copyWith(
+        busy: false,
+        error: const SignInError(SignInErrorKind.microsoft),
       );
     }
   }

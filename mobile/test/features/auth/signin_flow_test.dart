@@ -23,6 +23,7 @@ Future<void> reachOtp(WidgetTester tester, TestEnv env) async {
 }
 
 void main() {
+  microsoftTests();
   testWidgets('company code, phone, OTP 1234 signs Sara in', (tester) async {
     final env = TestEnv();
     await reachOtp(tester, env);
@@ -100,5 +101,87 @@ void main() {
     expect(find.text('Welcome to Al Wadi Retail'), findsOneWidget);
     expect(find.byKey(const Key('phone')), findsOneWidget);
     expect(find.byKey(const Key('company-code')), findsNothing);
+  });
+}
+
+Future<void> reachPhone(WidgetTester tester, TestEnv env) async {
+  await tester.pumpWidget(env.wrap(const SignInScreen()));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('company-code')), 'alwadi');
+  await tester.tap(find.byKey(const Key('company-lookup')));
+  await tester.pumpAndSettle();
+}
+
+void microsoftTests() {
+  testWidgets('no Microsoft button unless the company uses it', (tester) async {
+    final env = TestEnv();
+    await reachPhone(tester, env);
+    expect(find.byKey(const Key('send-code')), findsOneWidget);
+    expect(find.byKey(const Key('microsoft-signin')), findsNothing);
+  });
+
+  testWidgets('Microsoft sign-in opens the browser and signs Sara in',
+      (tester) async {
+    final env = TestEnv()..api.microsoftSignIn = true;
+    env.webAuth.back = Uri.parse('reelearn://sso?sso_ticket=fake-sso-ticket');
+    await reachPhone(tester, env);
+    // The phone code stays on offer beside it.
+    expect(find.byKey(const Key('send-code')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('microsoft-signin')));
+    await tester.pumpAndSettle();
+
+    expect(env.webAuth.opened, hasLength(1));
+    expect(env.webAuth.opened.single, startsWith('reelearn https://login.'));
+    expect(env.webAuth.opened.single, contains('reelearn://sso'));
+    final session = containerOf(tester).read(sessionProvider);
+    expect(session, isA<SignedIn>());
+    expect((session as SignedIn).me.id, Fixtures.saraId);
+    expect((await env.tokens.read())?.refreshToken, isNotNull);
+  });
+
+  testWidgets('closing the browser is not an error', (tester) async {
+    final env = TestEnv()..api.microsoftSignIn = true;
+    await reachPhone(tester, env);
+    await tester.tap(find.byKey(const Key('microsoft-signin')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('signin-error')), findsNothing);
+    expect(containerOf(tester).read(sessionProvider), isNot(isA<SignedIn>()));
+    // The button works again.
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const Key('microsoft-signin')))
+          .onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('a refusal from the server is said in words', (tester) async {
+    final env = TestEnv()..api.microsoftSignIn = true;
+    env.webAuth.back = Uri.parse(
+      'reelearn://sso?sso_error=this+Microsoft+account+is+not+on+the+list',
+    );
+    await reachPhone(tester, env);
+    await tester.tap(find.byKey(const Key('microsoft-signin')));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining("Microsoft sign-in didn't finish"),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('this Microsoft account is not on the list'),
+      findsOneWidget,
+    );
+    expect(containerOf(tester).read(sessionProvider), isNot(isA<SignedIn>()));
+  });
+
+  testWidgets('a used or expired ticket does not sign anyone in',
+      (tester) async {
+    final env = TestEnv()..api.microsoftSignIn = true;
+    env.webAuth.back = Uri.parse('reelearn://sso?sso_ticket=stale');
+    await reachPhone(tester, env);
+    await tester.tap(find.byKey(const Key('microsoft-signin')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('expired or was already used'), findsOneWidget);
+    expect(containerOf(tester).read(sessionProvider), isNot(isA<SignedIn>()));
   });
 }

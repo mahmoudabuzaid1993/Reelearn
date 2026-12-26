@@ -97,6 +97,13 @@ class AppLocalizationsUr extends AppLocalizations {
   String get sendCode => 'میرا کوڈ واٹس ایپ پر بھیجیں';
 
   @override
+  String get microsoftSignIn => 'مائیکروسافٹ سے سائن اِن کریں';
+
+  @override
+  String get microsoftSignInFailed =>
+      'مائیکروسافٹ سائن اِن مکمل نہیں ہوا۔ دوبارہ کوشش کریں، یا اپنا موبائل نمبر استعمال کریں۔';
+
+  @override
   String get phoneNotOnList =>
       'یہ نمبر آپ کی کمپنی کی فہرست میں نہیں ہے۔ اپنے مینیجر سے کہیں کہ آپ کو شامل کریں۔';
 

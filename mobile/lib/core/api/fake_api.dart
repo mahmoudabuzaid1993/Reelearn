@@ -99,6 +99,12 @@ class FakeApi implements ReelearnApi {
   Set<String> get savedIds => Set.unmodifiable(_saved);
 
   /// Sign in without the OTP dance (for tests and `API=fake` dev builds).
+  /// The demo company offers Microsoft sign-in when this is on.
+  bool microsoftSignIn = false;
+
+  /// The one ticket [exchangeSso] accepts; it signs Sara in.
+  static const ssoTicket = 'fake-sso-ticket';
+
   TokenPair signInAs(Me user) {
     _user = user;
     return _issue(user);
@@ -170,7 +176,7 @@ class FakeApi implements ReelearnApi {
         final s = slug?.trim().toLowerCase();
         if (s == Fixtures.tenant.slug ||
             (inviteToken?.startsWith('inv') ?? false)) {
-          return Fixtures.tenant;
+          return microsoftSignIn ? Fixtures.tenantWithSso : Fixtures.tenant;
         }
         _problem(
           404,
@@ -254,6 +260,39 @@ class FakeApi implements ReelearnApi {
         _challenges.remove(challengeId);
         _user = c.user;
         return _issue(c.user);
+      });
+
+  @override
+  Future<String> startSso({
+    required String tenantSlug,
+    required String returnTo,
+  }) =>
+      _run(() {
+        if (tenantSlug != Fixtures.tenant.slug || !microsoftSignIn) {
+          _problem(
+            404,
+            'Not set up',
+            detail: 'Microsoft sign-in is not set up for this company.',
+          );
+        }
+        return 'https://login.microsoftonline.com/fake/authorize?return=$returnTo';
+      });
+
+  @override
+  Future<TokenPair> exchangeSso({
+    required String ticket,
+    required DeviceInfo device,
+  }) =>
+      _run(() {
+        if (ticket != ssoTicket) {
+          _problem(
+            400,
+            'Bad request',
+            detail: 'this sign-in has expired or was already used; start again',
+          );
+        }
+        _user = Fixtures.sara;
+        return _issue(Fixtures.sara);
       });
 
   @override

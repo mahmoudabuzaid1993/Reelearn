@@ -65,6 +65,7 @@ class TenantPublic {
     required this.languages,
     this.logoUrl,
     this.region = 'ksa',
+    this.sso,
   });
 
   factory TenantPublic.fromJson(Json j) => TenantPublic(
@@ -74,6 +75,7 @@ class TenantPublic {
         logoUrl: asStringOrNull(j, 'logo_url'),
         languages: asStringList(j, 'languages'),
         region: asString(j, 'region', fallback: 'ksa'),
+        sso: asStringOrNull(j, 'sso'),
       );
 
   final String id;
@@ -83,6 +85,11 @@ class TenantPublic {
   final List<String> languages;
   final String region;
 
+  /// `entra` when the company signs in with Microsoft; null otherwise.
+  final String? sso;
+
+  bool get microsoftSignIn => sso == 'entra';
+
   Json toJson() => {
         'id': id,
         'slug': slug,
@@ -90,6 +97,7 @@ class TenantPublic {
         'logo_url': logoUrl,
         'languages': languages,
         'region': region,
+        if (sso != null) 'sso': sso,
       };
 }
 

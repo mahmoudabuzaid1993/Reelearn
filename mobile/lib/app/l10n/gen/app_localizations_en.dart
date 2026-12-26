@@ -97,6 +97,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendCode => 'Send my code on WhatsApp';
 
   @override
+  String get microsoftSignIn => 'Sign in with Microsoft';
+
+  @override
+  String get microsoftSignInFailed =>
+      'Microsoft sign-in didn\'t finish. Try again, or use your mobile number.';
+
+  @override
   String get phoneNotOnList =>
       'This number isn\'t on your company\'s list. Ask your manager to add you.';
 

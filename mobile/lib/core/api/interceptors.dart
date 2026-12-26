@@ -12,6 +12,8 @@ const publicPaths = <String>{
   '/auth/tenant/lookup',
   '/auth/otp/request',
   '/auth/otp/verify',
+  '/auth/sso/start',
+  '/auth/sso/exchange',
   '/auth/refresh',
   '/health',
 };

@@ -117,6 +117,11 @@ could log in to. Both addresses exist and refuse made-up credentials the way the
 (checked 26 December 2026), but the employee fields are unconfirmed: **check the first sync
 against the first customer's Jisr account.**
 
+**Microsoft sign-in on the phone.** The phone app offers the same sign-in: it opens the
+system browser and returns to `reelearn://sso` with a one-use ticket. No extra redirect URI is
+registered in Entra for it, because Microsoft always redirects to the server. Checked on an
+iPhone simulator up to Microsoft's page; a full sign-in needs a real Entra directory.
+
 **Teams limits.** Microsoft allows an app to send activity notifications only to people who
 have the Teams app installed; the platform installs it for a person on the first refusal and
 tries once more. Notifications on Teams mobile need the app allow-listed by Microsoft. A person

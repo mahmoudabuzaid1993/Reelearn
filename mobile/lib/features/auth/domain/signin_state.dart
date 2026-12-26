@@ -10,14 +10,23 @@ enum SignInErrorKind {
   expired,
   tooMany,
   offline,
+  microsoft,
   generic,
 }
 
 class SignInError {
-  const SignInError(this.kind, {this.attemptsLeft, this.requestId});
+  const SignInError(
+    this.kind, {
+    this.attemptsLeft,
+    this.requestId,
+    this.reason,
+  });
   final SignInErrorKind kind;
   final String? attemptsLeft;
   final String? requestId;
+
+  /// What the server or Microsoft said, when a company sign-in did not finish.
+  final String? reason;
 }
 
 class SignInState {

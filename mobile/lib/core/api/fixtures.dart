@@ -13,6 +13,14 @@ class Fixtures {
     languages: ['ar', 'en', 'ur', 'bn'],
   );
 
+  static const tenantWithSso = TenantPublic(
+    id: tenantId,
+    slug: 'alwadi',
+    name: 'Al Wadi Retail',
+    languages: ['ar', 'en', 'ur', 'bn'],
+    sso: 'entra',
+  );
+
   static const saraId = '0f3a3c2e-0000-4000-8000-000000000010';
   static const khalidId = '0f3a3c2e-0000-4000-8000-000000000002';
   static const rizwanId = '0f3a3c2e-0000-4000-8000-000000000011';

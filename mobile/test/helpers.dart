@@ -8,6 +8,7 @@ import 'package:reelearn_mobile/app/theme.dart';
 import 'package:reelearn_mobile/core/api/fake_api.dart';
 import 'package:reelearn_mobile/core/api/models/models.dart';
 import 'package:reelearn_mobile/core/auth/token_store.dart';
+import 'package:reelearn_mobile/core/auth/web_auth.dart';
 import 'package:reelearn_mobile/core/offline/connectivity.dart';
 import 'package:reelearn_mobile/core/offline/key_value_store.dart';
 import 'package:reelearn_mobile/core/providers.dart';
@@ -41,6 +42,7 @@ class TestEnv {
   final api = FakeApi();
   final kv = MemoryKeyValueStore();
   final connectivity = FakeConnectivityWatcher();
+  final webAuth = FakeWebAuth();
   late final MemoryTokenStore tokens;
 
   List<Override> get overrides => [
@@ -48,6 +50,7 @@ class TestEnv {
         keyValueStoreProvider.overrideWithValue(kv),
         tokenStoreProvider.overrideWithValue(tokens),
         connectivityProvider.overrideWithValue(connectivity),
+        webAuthProvider.overrideWithValue(webAuth),
       ];
 
   Widget wrap(Widget child, {Locale locale = const Locale('en')}) =>
@@ -55,6 +58,19 @@ class TestEnv {
         overrides: overrides,
         child: wrapApp(child, locale: locale),
       );
+}
+
+/// Stands in for the system browser: records the page asked for and comes back with [back].
+class FakeWebAuth implements WebAuth {
+  /// The address the browser returns with; null means the person closed it.
+  Uri? back;
+  final opened = <String>[];
+
+  @override
+  Future<Uri?> open(String url, {required String callbackScheme}) async {
+    opened.add('$callbackScheme $url');
+    return back;
+  }
 }
 
 /// Reads the ProviderContainer behind a pumped [ProviderScope].

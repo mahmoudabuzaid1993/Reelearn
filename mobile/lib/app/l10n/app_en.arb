@@ -35,6 +35,8 @@
   "phonePrefix": "+966",
   "phoneHint": "5x xxx xxxx",
   "sendCode": "Send my code on WhatsApp",
+  "microsoftSignIn": "Sign in with Microsoft",
+  "microsoftSignInFailed": "Microsoft sign-in didn't finish. Try again, or use your mobile number.",
   "phoneNotOnList": "This number isn't on your company's list. Ask your manager to add you.",
   "otpTitle": "Enter the code we sent on WhatsApp",
   "otpSentTo": "Sent to {phone}",

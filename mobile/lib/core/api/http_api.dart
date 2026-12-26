@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 
 import 'dio_client.dart';
-import 'models/json.dart' show asInt, asJsonList;
+import 'models/json.dart' show asInt, asJsonList, asString;
 import 'models/models.dart';
 import 'reelearn_api.dart';
 
@@ -70,6 +70,32 @@ class HttpApi implements ReelearnApi {
             'code': code,
             'device': device.toJson(),
           },
+        );
+        return TokenPair.fromJson(_json(res));
+      });
+
+  @override
+  Future<String> startSso({
+    required String tenantSlug,
+    required String returnTo,
+  }) =>
+      _call(() async {
+        final res = await _dio.post<dynamic>(
+          '/auth/sso/start',
+          data: {'tenant_slug': tenantSlug, 'return_to': returnTo},
+        );
+        return asString(_json(res), 'authorize_url');
+      });
+
+  @override
+  Future<TokenPair> exchangeSso({
+    required String ticket,
+    required DeviceInfo device,
+  }) =>
+      _call(() async {
+        final res = await _dio.post<dynamic>(
+          '/auth/sso/exchange',
+          data: {'ticket': ticket, 'device': device.toJson()},
         );
         return TokenPair.fromJson(_json(res));
       });
